@@ -131,6 +131,30 @@ Later: upload that cleans the image first (resize, WebP, strip EXIF/GPS, alt tex
 originals; originals that expose where a photo was taken; licence tracking; several sites in one config; and unused-image detection for
 self-hosted installs (look at ghost-purge-images first).
 
+## Changing a site
+
+For decisions 5, 6 and 11 and item 14. Decided 2027-01-01.
+
+- **First, accepted alt texts only.** Items 15 to 17 come later and use the same safeguards.
+- **Two locks.** A command that writes needs `GHOST_IMAGES_WRITE=1` in the environment, and then
+  asks, or is told `--yes`. Without the setting no object that can write is made. Any key that can
+  write will do: an Admin API key or a staff access token.
+- **`plan` reads each post as it is now** and says what would change and what would not, and why.
+  It compares the post's time with the last refresh: a post changed since then is left out until
+  the next one, because the text was accepted for the post as it was.
+- **`apply` shows the same plan**, and after the yes it reads each post again just before the write. It
+  keeps a copy first, then sends all changes to that post in one request, then checks the answer. A
+  write that goes wrong stops the run. The index is refreshed at the end.
+- **Weak texts are kept** unless `--replace` is given, as in item 14.
+- **What can be changed**: the feature image, image cards and galleries. An image in an HTML or
+  Markdown card is left out with a note, because its alt text is part of text that the author wrote.
+  In the stored post only the alt text itself is replaced; every other byte is sent back as it came.
+- **`undo <n>` takes back one write.** It puts the old alt texts back where the new ones are still
+  there, and refuses where someone has edited them since. Other edits to the post stay. It is a write
+  too: same locks, same copy, same history. The suggestions go back to the review list as open.
+- **`history` lists the writes**, and `history copy <n>` prints the kept copy of the post. Both are in
+  the local index file, so deleting that file loses them.
+
 ## Suggesting alt text
 
 For items 9 and 14. Built: the "decorative" mark, suggestions from Ollama and Mistral, and the review
