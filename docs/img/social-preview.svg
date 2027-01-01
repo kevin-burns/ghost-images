@@ -5,8 +5,8 @@
   <text x="72" y="170" font-family="Menlo" font-weight="bold" font-size="76" fill="#f5f7fa">ghost-images</text>
   <text font-family="Helvetica Neue, Helvetica, Arial" font-size="34" fill="#d6dbdf">
     <tspan x="72" y="240">The images on your Ghost site,</tspan>
-    <tspan x="72" y="284">where it is used, and which</tspan>
-    <tspan x="72" y="328">ones need attention.</tspan>
+    <tspan x="72" y="284">where each one is used, and</tspan>
+    <tspan x="72" y="328">which ones need attention.</tspan>
   </text>
   <text font-family="Helvetica Neue, Helvetica, Arial" font-size="22" fill="#a3acb3">
     <tspan x="72" y="400">Alt text, social cards, broken images, duplicates.</tspan>

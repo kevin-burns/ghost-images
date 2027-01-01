@@ -575,7 +575,6 @@ A hook and CI refuse lint and security suppressions (`//nolint`, `#nosec`). Corr
 The `private-terms` and `strategy-terms` hooks read word lists that are not in this repository. So they fail on
 any other clone. Skip them with `SKIP=private-terms,strategy-terms git commit`.
 
-- [docs/DESIGN.md](docs/DESIGN.md): the design decisions, the Ghost behaviour behind them and the packages
 - [docs/RELEASING.md](docs/RELEASING.md): the steps of a release
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 
