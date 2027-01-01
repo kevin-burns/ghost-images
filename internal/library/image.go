@@ -40,6 +40,17 @@ type ImageUse struct {
 	// Caption is plain text, without markup.
 	Caption string
 	Role    Role
+	// Context is the text around the image. It is set when a document is read from its site. An
+	// index does not keep it, because it can come from a draft.
+	Context Context
+}
+
+// Context is what the author wrote around an image, as plain text. It says what the image is
+// there for. Any part can be empty, and long parts are cut.
+type Context struct {
+	Heading string // the nearest heading above
+	Before  string // the passage before the image, if it is under the same heading
+	After   string // the passage after it, if no heading comes first; for a feature image, the first one
 }
 
 // FileName returns the name of the file at imageURL as a person would write it.

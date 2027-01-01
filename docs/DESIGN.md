@@ -136,7 +136,8 @@ The rest is a proposal.
   post says what matters and what things are called. Post text alone is not enough: it produces a
   summary of the post, which the title already gives, and can claim things the image does not show.
 - **The context** is the post title, the caption, and for an image in the text the nearest heading
-  and the paragraphs around it.
+  and the passages around it; for a feature image, the first passage. It is read from Ghost when it
+  is needed and not kept in the index, because it can come from a draft.
 - **Three outcomes, not one.** The W3C guidance (w3.org/WAI/tutorials/images) treats these apart:
   a simple picture gets a short description; a chart, diagram or screenshot gets a short
   description, and a note if the post does not carry its information as text; a decorative image
@@ -155,8 +156,8 @@ The rest is a proposal.
   models lack.
 - **Privacy**: before a cloud model is used, say that images and post text, drafts included, leave
   the computer. Ollama's cloud models count as cloud, even at a local address.
-- **Open**: send the processed file, not the original? It is up to 2000 pixels wide and Ghost has
-  removed its metadata. This would be an exception to the rule in item 1.
+- **The processed file is sent, not the original** (decided 2027-01-01). Ghost has removed its metadata,
+  and up to 2000 pixels wide is enough to describe. This is an exception to the rule in item 1.
 - **Open**: which models to recommend. Judge a few, local and cloud, on the same 20 or so images, by
   hand, with and without the post as context.
 

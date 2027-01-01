@@ -81,7 +81,7 @@ func TestDocumentsReadsPostsThenPagesAcrossPaging(t *testing.T) {
 		switch r.URL.Path + "#" + q.Get("page") {
 		case "/blog/ghost/api/admin/posts/#1":
 			answer(w, "posts", `{"id":"1","title":"One","url":"https://b.example/one/","status":"published","visibility":"public","updated_at":"2026-10-12T08:30:00.000Z",
-				"html":"<img src=\"`+up+`in.jpg\" alt=\"In\">","feature_image":"https://b.example/content/images/size/w600/2026/10/f.jpg","feature_image_alt":"F","feature_image_caption":"<i>By</i> me",
+				"html":"<h2>Part</h2><p>It begins.</p><img src=\"`+up+`in.jpg\" alt=\"In\">","feature_image":"https://b.example/content/images/size/w600/2026/10/f.jpg","feature_image_alt":"F","feature_image_caption":"<i>By</i> me",
 				"og_image":"`+up+`og.jpg","twitter_image":"`+up+`tw.jpg"}`, "2", 2)
 		case "/blog/ghost/api/admin/posts/#2":
 			answer(w, "posts", `{"id":"2","title":"Two","url":"u2","status":"draft","visibility":"members","updated_at":"2026-10-13T08:30:00.000Z","html":null,"feature_image":null,"og_image":null,"twitter_image":null}`, "null", 2)
@@ -99,10 +99,10 @@ func TestDocumentsReadsPostsThenPagesAcrossPaging(t *testing.T) {
 	want := []library.Document{
 		{ID: "1", Kind: library.KindPost, Title: "One", URL: "https://b.example/one/", Status: "published", UpdatedAt: time.Date(2026, 10, 12, 8, 30, 0, 0, time.UTC),
 			Images: []library.ImageUse{
-				{URL: "https://b.example/content/images/2026/10/f.jpg", Alt: "F", Caption: "By me", Role: library.RoleFeature},
+				{URL: "https://b.example/content/images/2026/10/f.jpg", Alt: "F", Caption: "By me", Role: library.RoleFeature, Context: library.Context{After: "It begins."}},
 				{URL: up + "og.jpg", Role: library.RoleOpenGraph},
 				{URL: up + "tw.jpg", Role: library.RoleTwitter},
-				content(up+"in.jpg", "In", ""),
+				{URL: up + "in.jpg", Alt: "In", Role: library.RoleContent, Context: library.Context{Heading: "Part", Before: "It begins."}},
 			}},
 		{ID: "2", Kind: library.KindPost, Title: "Two", URL: "u2", Status: "draft", UpdatedAt: time.Date(2026, 10, 13, 8, 30, 0, 0, time.UTC)},
 		{ID: "3", Kind: library.KindPage, Title: "About", URL: "u3", Status: "published", UpdatedAt: time.Date(2026, 10, 14, 8, 30, 0, 0, time.UTC)},
@@ -359,6 +359,18 @@ func TestConnectRefusesAddressesThatAreNotASite(t *testing.T) {
 	for _, good := range []string{"https://b.example", "https://b.example/blog/", "http://localhost:2368", "http://127.0.0.1:2368"} {
 		if _, err := Connect(good, admin); err != nil {
 			t.Errorf("Connect(%q): %v", good, err)
+		}
+	}
+}
+
+func TestAFeatureImageThatIsNotAnAddress(t *testing.T) {
+	for _, src := range []string{" ", "data:image/png;base64,AA"} {
+		d := item{FeatureImage: src, OGImage: up + "og.jpg", HTML: "<p>It begins.</p>"}.document(library.KindPost)
+		if want := []library.ImageUse{{URL: up + "og.jpg", Role: library.RoleOpenGraph}}; !reflect.DeepEqual(d.Images, want) {
+			t.Errorf("%q: got %+v", src, d.Images)
+		}
+		if d := (item{FeatureImage: src}).document(library.KindPost); len(d.Images) != 0 {
+			t.Errorf("%q alone: got %+v", src, d.Images)
 		}
 	}
 }

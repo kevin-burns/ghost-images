@@ -14,6 +14,11 @@ func content(url, alt, caption string) library.ImageUse {
 	return library.ImageUse{URL: url, Alt: alt, Caption: caption, Role: library.RoleContent}
 }
 
+func after(u library.ImageUse, text string) library.ImageUse {
+	u.Context.After = text
+	return u
+}
+
 func card(url string) library.ImageUse {
 	return library.ImageUse{URL: url, Role: library.RoleCard}
 }
@@ -109,7 +114,7 @@ func TestImagesInLexical(t *testing.T) {
 		{"HTML card", lexical(`{"type":"html","html":"<div><img src='` + up + `a.jpg' alt='A'></div>"}`),
 			[]library.ImageUse{content(up+"a.jpg", "A", "")}},
 		{"Markdown card, with raw HTML and a code sample", lexical(`{"type":"markdown","markdown":"![A](` + up + `a.jpg)\n\n<img src=\"` + up + `b.jpg\">\n\n` + "`![no](c.jpg)`" + `"}`),
-			[]library.ImageUse{content(up+"a.jpg", "A", ""), content(up+"b.jpg", "", "")}},
+			[]library.ImageUse{after(content(up+"a.jpg", "A", ""), "![no](c.jpg)"), after(content(up+"b.jpg", "", ""), "![no](c.jpg)")}},
 		{"nested node", lexical(`{"type":"list","children":[{"type":"listitem","children":[{"type":"image","src":"` + up + `a.jpg"}]}]}`),
 			[]library.ImageUse{content(up+"a.jpg", "", "")}},
 		{"bookmark", lexical(`{"type":"bookmark","url":"https://x.example","metadata":{"icon":"https://x.example/i.png","thumbnail":"https://x.example/t.png"}}`),
@@ -155,5 +160,35 @@ func TestUploadURL(t *testing.T) {
 		if got := UploadURL(in); got != want {
 			t.Errorf("UploadURL(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestContextOfAnImage(t *testing.T) {
+	const img = `<figure class="kg-card kg-image-card"><img src="` + up + `a.jpg"><figcaption>Caption</figcaption></figure>`
+	long := strings.Repeat("ä", 1500)
+	for _, tt := range []struct {
+		name, html string
+		want       library.Context
+	}{
+		{"alone", img, library.Context{}},
+		{"in the middle", `<h2>The harbour</h2><p>First.</p><p>Boats <b>left</b> at\n six.</p>` + img + `<p>Then rain.</p><p>Last.</p>`,
+			library.Context{Heading: "The harbour", Before: "Boats left at six.", After: "Then rain."}},
+		{"right under a heading", `<p>Of the part above.</p><h3>Nets</h3>` + img + `<p>Old nets.</p>`, library.Context{Heading: "Nets", After: "Old nets."}},
+		{"before a heading", `<p>Boats.</p>` + img + `<h2>Of the next part</h2><p>Other.</p>`, library.Context{Before: "Boats."}},
+		{"lists and quotes", `<ul><li><p>One</p></li><li>Two</li></ul>` + img + `<blockquote><p>Said</p><p>so.</p></blockquote>`, library.Context{Before: "Two", After: "Said so."}},
+		{"between two images", `<p>Before.</p>` + `<img src="` + up + `b.jpg">` + img + `<p>After.</p>`, library.Context{Before: "Before.", After: "After."}},
+		{"the text of a card is not the author's words about it", `<p>Before.</p><div class="kg-card kg-signup-card"><h2>Sign up</h2><p>Now</p></div>` + img, library.Context{Before: "Before."}},
+		{"empty paragraphs", `<p>Before.</p><p> </p>` + img, library.Context{Before: "Before."}},
+		{"long", `<p>` + long + `b</p>` + img + `<p>c` + long + `</p>`, library.Context{Before: strings.Repeat("ä", 999) + "b", After: "c" + strings.Repeat("ä", 999)}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := imagesInHTML(strings.ReplaceAll(tt.html, `\n`, "\n"))
+			if err != nil || len(got) == 0 {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+			if c := got[len(got)-1].Context; c != tt.want {
+				t.Errorf("got  %+v\nwant %+v", c, tt.want)
+			}
+		})
 	}
 }
