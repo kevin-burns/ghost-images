@@ -31,7 +31,7 @@ How to make the certificate and the key is in `packaging/macos-signing.md` of
    git tag vX.Y.Z && git push origin vX.Y.Z
    ```
 
-4. Look at the draft on GitHub. Download the archive for your Mac and check that
+4. Look at the draft on GitHub: it has its notes and six archives. Download the archive for your Mac and check that
    `spctl -a -vv -t install ghost-images` says `source=Notarized Developer ID` and that
    `./ghost-images version` prints X.Y.Z.
 5. Publish the draft.
