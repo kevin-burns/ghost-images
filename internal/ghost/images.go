@@ -38,7 +38,7 @@ func (us *uses) add(src, alt, caption string, role library.Role) {
 		return
 	}
 	u := library.ImageUse{URL: originalURL(src), Role: role}
-	if role == library.RoleContent {
+	if role == library.RoleContent || role == library.RoleFeature {
 		u.Alt, u.Caption = strings.TrimSpace(alt), caption
 	}
 	*us = append(*us, u)

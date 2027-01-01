@@ -12,7 +12,7 @@ and self-hosted sites alike.
 what exists in the code today.
 
 - [x] Find the images in a post, from its HTML or from the editor's own format (Lexical)
-- [ ] Read all posts and pages from a site
+- [x] Read all posts and pages from a site, including feature images and social card images
 - [ ] Local index: search, where used, duplicates
 - [ ] Audits: alt text, social cards, broken and external images
 - [ ] Local web app
@@ -31,6 +31,33 @@ writes a fixed value or none, so there is nothing for you to correct.
 
 Ghost serves resized copies of each upload. They are counted as the original, so one photo at
 four widths is one image. `data:` images are ignored.
+
+## What each key can read
+
+Create a key in Ghost Admin under **Integrations**, as a custom integration. It gives you a
+Content API key and an Admin API key.
+
+| | Content API key | Admin API key |
+|---|---|---|
+| Published public posts and pages | yes | yes |
+| Members-only and paid posts | only what the public sees; reported as not fully read | yes |
+| Blocks hidden from the public inside a public post | missing, and Ghost gives no sign of it | yes |
+| Drafts | no | yes |
+
+With a Content API key, `ghost-images` therefore never calls an image unused. A staff access
+token also works in place of an Admin API key, with the permissions of that staff member.
+
+How keys are handled:
+
+- An Admin API key is never sent. Each request carries a token signed with it, valid for four
+  minutes. Ghost takes a Content API key as part of the request address.
+- Keys and tokens are removed from error messages.
+- Redirects are refused, so a key cannot follow one to another server. If your site sits behind a
+  login gateway, use an address that reaches Ghost directly.
+- An Admin API key needs an `https` address, unless the site runs on your own computer.
+
+If the number of posts read does not match the number Ghost reports, the read fails instead of
+giving you a list with gaps.
 
 ## Changes to your site
 

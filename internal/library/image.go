@@ -9,6 +9,11 @@ type Role string
 const (
 	// RoleContent is an image the author placed in the text. Its alt text is the author's.
 	RoleContent Role = "content"
+	// RoleFeature is the document's feature image. Its alt text is the author's.
+	RoleFeature Role = "feature"
+	// RoleOpenGraph and RoleTwitter are the images set for social cards. They have no alt text.
+	RoleOpenGraph Role = "og-image"
+	RoleTwitter   Role = "twitter-image"
 	// RoleCard is an image inside a card whose alt text the CMS fixes, such as a header
 	// background or a video thumbnail. An author cannot set its alt text.
 	RoleCard Role = "card"
