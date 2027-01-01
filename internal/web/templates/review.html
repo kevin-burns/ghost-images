@@ -5,7 +5,7 @@
 {{else if not .Item}}{{with .Said}}<p class="said">{{.}}</p>{{end}}<p class="note" tabindex="-1" autofocus>Nothing is open to review. You can change a decision in <a href="{{at "/review/all"}}">all suggestions</a>.</p>
 {{else}}{{$d := .}}{{with .Item}}<div class="review">
 <div class="now">{{with $d.Said}}<p class="said" id="said">{{.}}</p>{{end}}
-<h2 tabindex="-1"{{if not $d.Error}} autofocus{{end}}{{if $d.Said}} aria-describedby="said"{{end}}>{{$d.Picture.Name}}, {{$d.Counts.Open}} of {{$d.Total}} open</h2></div>
+<h2 tabindex="-1"{{if not $d.Error}} autofocus{{end}}{{if $d.Said}} aria-describedby="said"{{end}}>{{$d.Picture.Name}}, {{$d.Counts.Open}} left to review</h2></div>
 <div><div class="big">{{template "picture" $d.Picture}}</div>
 <p class="hint"><a class="address" href="{{at "/image"}}?i={{.Image}}">{{$d.Picture.Name}}</a>{{with .Placement.Use.Caption}}. Caption: “{{.}}”{{end}}</p></div>
 <div class="panel">

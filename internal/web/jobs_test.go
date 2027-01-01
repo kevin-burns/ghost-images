@@ -51,7 +51,7 @@ func TestAPanicEndsOnlyTheJob(t *testing.T) {
 		j.group.Wait()
 		s, _ := j.current()
 		switch {
-		case n == 0 && (s.State != failed || len(s.Notes) != 1 || strings.Contains(s.Notes[0], "boom")):
+		case n == 0 && (s.State != failed || len(s.Notes) != 1 || !strings.Contains(s.Notes[0], "boom")):
 			t.Errorf("after a panic: %+v", s)
 		case n == 1 && s.State != done:
 			t.Errorf("the next job: %+v", s)

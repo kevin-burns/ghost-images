@@ -210,6 +210,7 @@ function work() {
       }
       put(panel, "[data-line]", now.line);
       put(panel, "[data-file]", now.file);
+      panel.querySelector("[data-now]")?.toggleAttribute("hidden", !now.file);
       put(panel, "[data-left]", now.left);
       put(panel, "[data-added]", now.added);
       put(panel, "[data-failed]", now.failed);

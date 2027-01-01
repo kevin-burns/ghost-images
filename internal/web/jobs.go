@@ -219,8 +219,8 @@ var errPanic = errors.New("something went wrong inside ghost-images, so this wor
 // not end the app.
 func recovered(do func() error) (err error) {
 	defer func() {
-		if recover() != nil {
-			err = errPanic
+		if fault := recover(); fault != nil {
+			err = fmt.Errorf("%w: %v", errPanic, fault)
 		}
 	}()
 	return do()

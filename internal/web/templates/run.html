@@ -5,7 +5,7 @@
 <p{{if not .Running}} class="result" tabindex="-1" autofocus{{end}}>{{if .Running}}<span class="busy" aria-hidden="true"></span>{{end}}<strong data-line>{{.Line}}</strong></p>
 {{if .Total}}<progress value="{{.Done}}" max="{{.Total}}" aria-label="Places done">{{.Done}} of {{.Total}}</progress>
 {{else if .Running}}<progress aria-label="Reading the posts"></progress><p class="hint" data-reading>Reading the posts from your site.</p>{{end}}
-{{if .Running}}<p class="hint">Now: <span class="address" data-file>{{.File}}</span> </p><p class="hint" data-left>{{.Left}}</p>{{end}}
+{{if .Running}}<p class="hint"{{if not .File}} hidden{{end}} data-now>Now: <span class="address" data-file>{{.File}}</span></p><p class="hint" data-left>{{.Left}}</p>{{end}}
 <p>New suggestions: <span data-added>{{.Added}}</span>. Failed: <span data-failed>{{.Failed}}</span>.</p>
 {{if .Running}}{{template "stop" .}}<p class="visually-hidden" role="status" data-announce></p>{{end}}
 </div>

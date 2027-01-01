@@ -545,7 +545,7 @@ func TestServeReview(t *testing.T) {
 		return v
 	}
 
-	a.page("/review", "<title>Review a.png", "a.png, 3 of 3 open", "autofocus", "Post 1", "in the text", "ollama/seer", text, "3 open, 0 accepted, 0 rejected",
+	a.page("/review", "<title>Review a.png", "a.png, 3 left to review", "autofocus", "Post 1", "in the text", "ollama/seer", text, "3 open, 0 accepted, 0 rejected",
 		`data-limit="191"`, `data-key="a"`, `data-key="r"`, `data-key="s"`, `name="shown" value="`+text+`"`, "data-shortcuts", "<kbd hidden>",
 		"Nothing is changed on your site", "GHOST_IMAGES_WRITE=1 ghost-images apply")
 	got := a.post("/review/1", accept())
