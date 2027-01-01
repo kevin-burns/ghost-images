@@ -27,7 +27,7 @@
 {{with $d.Back}}<a class="btn" href="{{at .}}" data-key="b">Back <kbd hidden>B</kbd></a>{{end}}
 </div>
 </form>
-<label class="check" data-shortcuts hidden><input type="checkbox" checked> Single-key shortcuts: A, R, S, B, and E to edit (Esc leaves the text)</label>
+<label class="check" data-shortcuts="{{at "/review/shortcuts"}}" hidden><input type="checkbox"{{if not $d.NoKeys}} checked{{end}}> Single-key shortcuts: A, R, S, B, and E to edit (Esc leaves the text)</label>
 </div></div>{{end}}{{end}}
 {{template "written-by"}}
 {{end}}{{end}}

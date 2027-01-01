@@ -69,11 +69,34 @@ type reviewData struct {
 	Said       string
 	Limit      int
 	Back, Skip string
+	// NoKeys is set if the owner turned the single keys off.
+	NoKeys bool
+}
+
+// shortcutSetting is where the index keeps whether the single keys are off. The browser cannot
+// keep it, because its storage belongs to an address, and the app has a new one at each launch.
+const shortcutSetting = "shortcuts"
+
+func (s *Server) setShortcuts(r *http.Request) (answer, error) {
+	idx, _, err := s.library(r)
+	if err != nil {
+		return answer{}, err
+	}
+	value := "off"
+	if r.PostForm.Get("on") == "1" {
+		value = "on"
+	}
+	return goTo("/review"), idx.SetSetting(r.Context(), shortcutSetting, value)
 }
 
 // review is the page for the suggestion with the id, or for the first open one if id is 0.
-func (s *Server) review(items []suggest.Item, id int64) (reviewData, error) {
+func (s *Server) review(ctx context.Context, idx Index, items []suggest.Item, id int64) (reviewData, error) {
 	data := reviewData{Counts: countStates(items), Total: len(items), Limit: suggest.MaxLength}
+	keys, err := idx.Setting(ctx, shortcutSetting)
+	if err != nil {
+		return data, err
+	}
+	data.NoKeys = keys == "off"
 	n := -1
 	if id != 0 {
 		if n = position(items, id); n < 0 {
@@ -112,7 +135,7 @@ func (s *Server) reviewPage(r *http.Request) (answer, error) {
 			return answer{}, notFound("There is no such suggestion.")
 		}
 	}
-	data, err := s.review(items, id)
+	data, err := s.review(r.Context(), idx, items, id)
 	if err != nil {
 		return answer{}, err
 	}
@@ -150,8 +173,8 @@ func said(items []suggest.Item, id int64) string {
 func lines(text string) string { return strings.ReplaceAll(text, "\r\n", "\n") }
 
 // again is the review page once more, with the reason and what was typed.
-func (s *Server) again(items []suggest.Item, id int64, code int, typed string, reason error) (answer, error) {
-	data, err := s.review(items, id)
+func (s *Server) again(ctx context.Context, idx Index, items []suggest.Item, id int64, code int, typed string, reason error) (answer, error) {
+	data, err := s.review(ctx, idx, items, id)
 	if err != nil {
 		return answer{}, err
 	}
@@ -199,7 +222,7 @@ func (s *Server) decide(r *http.Request) (answer, error) {
 		if !r.PostForm.Has("text") || lines(text) == shown {
 			text = stored // nothing was typed, so the current text is offered
 		}
-		return s.again(items, id, http.StatusConflict, text,
+		return s.again(ctx, idx, items, id, http.StatusConflict, text,
 			fmt.Errorf("the text changed while this page was open. It now reads “%s”. Check it, and accept again", stored))
 	}
 	switch {
@@ -208,7 +231,7 @@ func (s *Server) decide(r *http.Request) (answer, error) {
 	case (action == "accept" || action == "edit") && r.PostForm.Has("text"):
 		// A text that was changed is not thrown away, whichever of the two was pressed.
 		if _, err = suggest.AcceptAs(ctx, idx, items, id, text, "you"); err != nil {
-			return s.again(items, id, http.StatusUnprocessableEntity, text, err)
+			return s.again(ctx, idx, items, id, http.StatusUnprocessableEntity, text, err)
 		}
 	case action == "accept":
 		_, err = suggest.Accept(ctx, idx, items, []int64{id})

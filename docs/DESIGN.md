@@ -281,7 +281,7 @@ background, one at a time. Every page shows that one is running.
 
 **Without JavaScript** everything works, with a page that reloads itself every 30 seconds during
 long work and has an Update link. The script adds the live progress and the keys for reviewing,
-which can be turned off.
+which can be turned off. The index keeps that choice, because the address changes at each launch.
 
 **One set of rules**: what the commands and the web app both need, such as the alt-text audit of an
 index, the remembered model and finding an image by name, moves out of `internal/cli` into the use

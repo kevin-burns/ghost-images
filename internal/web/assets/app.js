@@ -88,24 +88,20 @@ function guard(text) {
 }
 
 function shortcuts(text) {
-  const key = "ghost-images-shortcuts";
   const option = document.querySelector("[data-shortcuts]");
   const box = option.querySelector("input");
-  try {
-    box.checked = localStorage.getItem(key) !== "off";
-  } catch {
-    // Without storage the choice lasts as long as the page.
-  }
   const hints = () => {
     for (const hint of document.querySelectorAll("kbd")) hint.hidden = !box.checked;
   };
   box.addEventListener("change", () => {
     hints();
-    try {
-      localStorage.setItem(key, box.checked ? "on" : "off");
-    } catch {
-      // As above.
-    }
+    // If this fails, the choice lasts as long as the page.
+    fetch(option.dataset.shortcuts, {
+      method: "POST",
+      body: new URLSearchParams({ on: box.checked ? "1" : "0" }),
+      redirect: "manual",
+      keepalive: true,
+    }).catch(() => {});
   });
   option.hidden = false;
   hints();
@@ -129,7 +125,7 @@ function work() {
   const panel = document.querySelector("[data-work]");
   const strip = document.querySelector("[data-strip]");
   const root = panel || strip;
-  const id = Number(root?.dataset.id);
+  let id = Number(root?.dataset.id);
   if (!id) return;
   const put = (within, selector, value) => {
     const found = within?.querySelector(selector);
@@ -187,7 +183,12 @@ function work() {
       setTimeout(poll, 5000);
       return;
     }
-    // Other work has started since: this one has ended.
+    if (now.id !== id && now.running && !panel) {
+      // Other work has started since. The strip goes on with that, without a reload, which
+      // would lose a typed text.
+      id = now.id;
+      strip.querySelector("a").href = root.dataset.status.replace("/work/status", now.path);
+    }
     if (now.id !== id || (panel && !now.running)) {
       if (panel) location.reload(); // the page of the work then shows how it ended
       else ended("That work has ended.");

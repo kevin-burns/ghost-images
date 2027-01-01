@@ -247,7 +247,7 @@ func TestServeLetsNobodyElseIn(t *testing.T) {
 		t.Errorf("without the last slash: %d to %q", got.code, got.header.Get("Location"))
 	}
 	// A path that would be tidied up leads nowhere, and not out of the code.
-	for _, path := range []string{"/..", "/../review", "//review", "/./"} {
+	for _, path := range []string{"/..", "/../review", "//review", "/./", "//"} {
 		if got := ask(http.MethodGet, a.prefix+path); got.code != http.StatusNotFound || got.header.Get("Location") != "" {
 			t.Errorf("%s answers %d to %q", path, got.code, got.header.Get("Location"))
 		}
@@ -553,6 +553,14 @@ func TestServeReview(t *testing.T) {
 	if got.path != "/review?id=2&done=1" {
 		t.Errorf("after accepting, at %s", got.path)
 	}
+
+	// The switch for the keys is kept with the index: the address, and so the browser's own
+	// storage, is another one at each launch.
+	contains(t, a.get("/review").body, `<input type="checkbox" checked>`)
+	a.post("/review/shortcuts", url.Values{"on": {"0"}})
+	contains(t, start(t, b).get("/review").body, `<input type="checkbox">`)
+	a.post("/review/shortcuts", url.Values{"on": {"1"}})
+	contains(t, a.get("/review").body, `<input type="checkbox" checked>`)
 
 	long := strings.Repeat("é", 192)
 	got = a.post("/review/2", accept("action", "edit", "text", long))

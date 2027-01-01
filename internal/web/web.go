@@ -115,6 +115,7 @@ func newServer(ctx context.Context, cfg Config, host, code string) (*Server, err
 	mux.HandleFunc("POST /audits/{audit}/check", s.page(s.startCheck))
 	mux.HandleFunc("GET /review", s.page(s.reviewPage))
 	mux.HandleFunc("GET /review/all", s.page(s.suggestionsPage))
+	mux.HandleFunc("POST /review/shortcuts", s.page(s.setShortcuts))
 	mux.HandleFunc("POST /review/{id}", s.page(s.decide))
 	mux.HandleFunc("GET /suggest", s.page(s.suggestPage))
 	mux.HandleFunc("GET /suggest/confirm", s.page(s.confirmPage))
@@ -147,7 +148,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The mux answers a path that is not tidy with a redirect that leaves out the code.
-	if rest != "" && path.Clean("/"+rest) != "/"+strings.TrimSuffix(rest, "/") {
+	if strings.HasPrefix(rest, "/") || rest != "" && path.Clean("/"+rest) != "/"+strings.TrimSuffix(rest, "/") {
 		http.NotFound(w, r)
 		return
 	}

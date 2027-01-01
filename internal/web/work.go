@@ -20,6 +20,7 @@ func (s *Server) workStatus(w http.ResponseWriter, _ *http.Request) {
 		Kind     kind      `json:"kind"`
 		State    state     `json:"state"`
 		Running  bool      `json:"running"`
+		Path     string    `json:"path"`
 		Line     string    `json:"line"`
 		Done     int       `json:"done"`
 		Total    int       `json:"total"`
@@ -28,7 +29,7 @@ func (s *Server) workStatus(w http.ResponseWriter, _ *http.Request) {
 		File     string    `json:"file"`
 		Left     string    `json:"left"`
 		Failures []failure `json:"failures"`
-	}{st.ID, st.Kind, st.State, st.Running(), st.Line(), st.Done, st.Total, st.Added, st.Failed, st.File, st.Left(), st.Failures})
+	}{st.ID, st.Kind, st.State, st.Running(), st.Path(), st.Line(), st.Done, st.Total, st.Added, st.Failed, st.File, st.Left(), st.Failures})
 }
 
 func (s *Server) stopWork(w http.ResponseWriter, r *http.Request) {
