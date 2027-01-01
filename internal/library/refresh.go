@@ -217,15 +217,17 @@ type Coverage struct {
 	SeesEverything bool
 	// BeyondPosts is false for an index made by a version that read only posts and pages.
 	BeyondPosts bool
-	// Documents counts posts and pages, and Unread everything that was not read completely.
+	// Documents counts posts and pages, and Unread those that were not read completely.
 	Documents int
 	Unread    int
+	// NotRead names the other places that the key may not read, such as "newsletters".
+	NotRead string
 }
 
 // ProvesUnused reports whether an image with no uses in the index is really unused. Anything
 // short of a complete read leaves room for a use that was not seen.
 func (c Coverage) ProvesUnused() bool {
-	return !c.RefreshedAt.IsZero() && c.SeesEverything && c.BeyondPosts && c.Unread == 0
+	return !c.RefreshedAt.IsZero() && c.SeesEverything && c.BeyondPosts && c.Unread == 0 && c.NotRead == ""
 }
 
 // Image is an image the index knows and how often it is used.

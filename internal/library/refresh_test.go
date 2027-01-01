@@ -215,6 +215,7 @@ func TestUnusedNeedsACompleteRead(t *testing.T) {
 		{library.Coverage{}, false},
 		{library.Coverage{RefreshedAt: t0, SeesEverything: true, BeyondPosts: true, Documents: 3}, true},
 		{library.Coverage{RefreshedAt: t0, SeesEverything: true, BeyondPosts: true, Documents: 3, Unread: 1}, false},
+		{library.Coverage{RefreshedAt: t0, SeesEverything: true, BeyondPosts: true, Documents: 3, NotRead: "newsletters"}, false},
 		{library.Coverage{RefreshedAt: t0, SeesEverything: true, Documents: 3}, false}, // by a version that read only posts
 		{library.Coverage{RefreshedAt: t0, BeyondPosts: true, Documents: 3}, false},
 	} {

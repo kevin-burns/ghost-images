@@ -112,7 +112,7 @@ func (c *Client) Documents(ctx context.Context, refs []library.Ref) iter.Seq2[li
 				switch {
 				case ref.Kind != r.kind:
 				case ref.ID == whole:
-					if !yield(library.Document{ID: whole, Kind: r.kind, Title: "All " + r.name, Unread: mayNotRead}, nil) {
+					if !yield(library.Document{ID: whole, Kind: r.kind, Title: string(r.kind) + "s", Unread: mayNotRead}, nil) {
 						return
 					}
 				default:
@@ -129,7 +129,7 @@ func (c *Client) Documents(ctx context.Context, refs []library.Ref) iter.Seq2[li
 						yield(library.Document{}, err)
 						return
 					}
-					d := it.place(r.kind)
+					d := it.place(r.kind, c.base)
 					if r.kind.IsArticle() {
 						d = it.document(r.kind)
 					}

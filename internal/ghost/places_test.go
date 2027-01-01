@@ -111,6 +111,13 @@ func TestWhatAKeyMayNotReadIsUnread(t *testing.T) {
 	}
 }
 
+func TestAddressesOfPlacesAreMadeAbsolute(t *testing.T) {
+	d := item{ProfileImage: "//www.gravatar.com/avatar/x?s=250", FeatureImage: "/content/images/2026/10/tag.jpg"}.place(library.KindTag, "https://blog.example")
+	if len(d.Images) != 2 || d.Images[0].URL != up+"tag.jpg" || d.Images[1].URL != "https://www.gravatar.com/avatar/x?s=250" {
+		t.Errorf("got %+v", d.Images)
+	}
+}
+
 func TestSettingsThatAreNotFromGhost(t *testing.T) {
 	for _, body := range []string{`<html>`, `{}`, `{"settings":null}`, `{"settings":"x"}`} {
 		if _, err := read(t, connect(t, serveAll(t, places(body)).URL, adminKey)); err == nil {

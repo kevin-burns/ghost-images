@@ -1,11 +1,12 @@
 # ghost-images
 
-A local image library and audit for [Ghost](https://ghost.org) sites. It finds every image your
-posts and pages use, where each one is used, and which ones need attention: missing alt text, no
-social card, broken links, images hosted on someone else's site.
+A local image library and audit for [Ghost](https://ghost.org) sites. It finds the images your
+posts, pages, tags, authors, newsletters and site settings use, where each one is used, and which
+ones need attention: missing alt text, no social card, broken links, images hosted on someone
+else's site.
 
 Ghost's Admin API can upload an image but has no endpoint to list them. `ghost-images` rebuilds
-the list by reading your posts and pages through Ghost's own APIs, so it is meant for Ghost(Pro)
+the list by reading those places through Ghost's own APIs, so it is meant for Ghost(Pro)
 and self-hosted sites alike.
 
 **Status: early, before version 1.0.** [CHANGELOG.md](CHANGELOG.md) lists what each release brings.
@@ -137,7 +138,7 @@ Content API key and an Admin API key.
 
 With a Content API key, `ghost-images` therefore never calls an image unused. A staff access
 token also works in place of an Admin API key, with the permissions of that staff member. What its
-role may not read is counted as not fully read, and then no image is called unused either.
+role may not read is named in the output, and then no image is called unused either.
 
 How keys are handled:
 
@@ -291,7 +292,7 @@ that do not load into two lists:
 
 It sends no key, but each server that holds one of your images sees a request from your computer.
 
-`audit external-images` lists the images in your posts that are on a server you do not control,
+`audit external-images` lists the images your site uses that are on a server you do not control,
 where they can change or disappear without notice. It works from the local index and asks nobody.
 An author photo that Ghost took from Gravatar and the cover image that comes with Ghost are on other
 servers too, so they are listed.
@@ -342,7 +343,7 @@ Know these limits:
 - **"Unused" means that no post, page, tag, author, newsletter or site setting uses it.** Theme files
   and theme settings, code injection, snippets, and emails that are not posts, such as welcome
   emails, are not read. Check those before you delete anything.
-- **Only images the index has seen in a post can be found unused.** Ghost does not list uploads,
+- **Only images the index has seen in use can be found unused.** Ghost does not list uploads,
   so an image that was already unused before the first refresh stays unknown.
 - A draft with no text can change without its time changing. A full refresh picks that up.
 

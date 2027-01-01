@@ -452,9 +452,10 @@ func (x *Index) Coverage(ctx context.Context) (library.Coverage, error) {
 	var c library.Coverage
 	var at string
 	err := x.db.QueryRowContext(ctx, `SELECT at, sees_everything,
-		(SELECT count(*) FROM documents WHERE kind IN ('post', 'page')), (SELECT count(*) FROM documents WHERE unread <> ''),
+		(SELECT count(*) FROM documents WHERE kind IN ('post', 'page')), (SELECT count(*) FROM documents WHERE unread <> '' AND kind IN ('post', 'page')),
+		(SELECT coalesce(group_concat(title, ', '), '') FROM documents WHERE unread <> '' AND kind NOT IN ('post', 'page')),
 		EXISTS (SELECT 1 FROM documents WHERE kind = 'site') FROM refresh`).
-		Scan(&at, &c.SeesEverything, &c.Documents, &c.Unread, &c.BeyondPosts)
+		Scan(&at, &c.SeesEverything, &c.Documents, &c.Unread, &c.NotRead, &c.BeyondPosts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return library.Coverage{}, nil
 	}

@@ -17,6 +17,7 @@ func TestOf(t *testing.T) {
 	}{
 		{"nothing known", "dev", "", nil, "dev" + from},
 		{"not a release", "dev", "(devel)", git("true"), "dev\ncommit: 78a5de4 with local changes" + from},
+		{"from a clone", "dev", "v0.1.1-0.20270101230232-78a5de425ba5", git("false"), "dev\ncommit: 78a5de4" + from},
 		{"go install", "dev", "v0.1.0", nil, "0.1.0" + from},
 		{"release", "0.1.0", "v0.1.0", git("false"), "0.1.0\ncommit: 78a5de4" + from},
 	} {

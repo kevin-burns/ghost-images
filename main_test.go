@@ -47,6 +47,8 @@ type blog struct {
 	// fields of the site's settings.
 	places   map[string][]string
 	settings map[string]string
+	// noNewsletters has the key belong to a role that may not read them.
+	noNewsletters bool
 	// writable lets a test change the site. Without it a single write fails the test.
 	writable bool
 	// write is the value of GHOST_IMAGES_WRITE, and stdin what is typed.
@@ -113,6 +115,10 @@ func newBlog(t *testing.T, posts ...string) *blog {
 			return
 		}
 		for _, name := range []string{"tags", "users", "authors", "newsletters"} {
+			if asked == name && b.noNewsletters && name == "newsletters" {
+				refuse(w, http.StatusForbidden)
+				return
+			}
 			if asked == name {
 				resource, items = name, b.places[name]
 			}
@@ -586,6 +592,16 @@ func TestImagesOutsidePostsAreNotUnused(t *testing.T) {
 	b.settings["logo"] = dir + "new.png"
 	b.ok(t, "refresh")
 	contains(t, b.ok(t, "images", "--unused"), "0  "+dir+"logo.png", "1 images", "theme", "code injection")
+}
+
+func TestWhatTheKeyMayNotReadIsNamed(t *testing.T) {
+	b := newBlog(t, first)
+	b.noNewsletters = true
+	contains(t, b.ok(t, "refresh"), "From 1 posts", "does not allow it: newsletters")
+	if code, _, errs := b.run(t, "images", "--unused"); code == 0 || !strings.Contains(errs, "newsletters") {
+		t.Errorf("exit %d, %q", code, errs)
+	}
+	contains(t, start(t, b).page("/?filter=unused", "cannot tell which images are unused"), "does not allow it: newsletters")
 }
 
 func TestHelpAndVersion(t *testing.T) {

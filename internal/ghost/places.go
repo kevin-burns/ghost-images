@@ -35,8 +35,9 @@ func forbidden(err error) bool {
 	return ok && se.code == http.StatusForbidden
 }
 
-// place is the document for a tag, an author or a newsletter.
-func (it item) place(kind library.Kind) library.Document {
+// place is the document for a tag, an author or a newsletter on the site at base. Older versions
+// of Ghost stored author photos without the https.
+func (it item) place(kind library.Kind, base string) library.Document {
 	var found uses
 	found.add(it.FeatureImage, "", "", library.RoleTag)
 	found.add(it.ProfileImage, "", "", library.RoleProfile)
@@ -44,6 +45,7 @@ func (it item) place(kind library.Kind) library.Document {
 	found.add(it.HeaderImage, "", "", library.RoleHeader)
 	found.add(it.OGImage, "", "", library.RoleOpenGraph)
 	found.add(it.TwitterImage, "", "", library.RoleTwitter)
+	found.resolve(base + "/")
 	return library.Document{ID: it.ID, Kind: kind, Title: it.Name, URL: it.URL, UpdatedAt: it.UpdatedAt, Images: found}
 }
 
@@ -62,7 +64,7 @@ var siteImages = []struct {
 
 // site reads the images in the settings. Settings have no time of change.
 func (c *Client) site(ctx context.Context) (library.Document, error) {
-	d := library.Document{ID: siteID, Kind: library.KindSite, Title: "Site settings", URL: c.base + "/"}
+	d := library.Document{ID: siteID, Kind: library.KindSite, Title: "site settings", URL: c.base + "/"}
 	body, err := c.get(ctx, "settings", url.Values{})
 	if forbidden(err) {
 		d.Unread = mayNotRead

@@ -809,6 +809,9 @@ func describe(c library.Coverage) string {
 	if !c.BeyondPosts {
 		s += "Images of tags, authors, newsletters and the site itself are not read yet. Run refresh to read them.\n"
 	}
+	if c.NotRead != "" {
+		s += fmt.Sprintf("Not read, because the role of the key does not allow it: %s.\n", c.NotRead)
+	}
 	if c.Unread > 0 {
 		s += fmt.Sprintf("%d could not be read completely, so some uses may be missing.\n", c.Unread)
 	}
@@ -844,10 +847,11 @@ type coverageJSON struct {
 	BeyondPosts    bool      `json:"beyond_posts"`
 	Documents      int       `json:"documents"`
 	Unread         int       `json:"unread"`
+	NotRead        string    `json:"not_read"`
 }
 
 func toJSON(c library.Coverage) coverageJSON {
-	return coverageJSON{c.RefreshedAt, c.SeesEverything, c.BeyondPosts, c.Documents, c.Unread}
+	return coverageJSON{c.RefreshedAt, c.SeesEverything, c.BeyondPosts, c.Documents, c.Unread, c.NotRead}
 }
 
 type imageJSON struct {

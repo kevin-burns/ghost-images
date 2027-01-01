@@ -25,6 +25,9 @@ func TestTheIndexOfTheFirstReleaseIsUpgraded(t *testing.T) {
 		INSERT INTO uses VALUES ('post', '1', 0, 1, 'feature', 'A', 'C'), ('post', '1', 1, 2, 'content', '', ''), ('page', '1', 0, 1, 'content', '', '');
 		INSERT INTO decorative VALUES (2);
 		INSERT INTO suggestions VALUES (1, 'post', '1', 2, 'content', 'B', 'test', '2026-10-12T08:00:00Z', 'accepted');
+		INSERT INTO records VALUES (1, 'post', '1', 'T1', 'u1', 'published', '2026-10-12T08:00:00Z', 'done', 0, 0, 1);
+		INSERT INTO record_edits VALUES (1, 0, 'a', 'feature', '', 'A');
+		INSERT INTO record_copies VALUES (1, CAST('before' AS BLOB));
 		PRAGMA user_version = 6;`
 	if _, err := db.ExecContext(t.Context(), script); err != nil {
 		t.Fatal(err)
@@ -49,6 +52,10 @@ func TestTheIndexOfTheFirstReleaseIsUpgraded(t *testing.T) {
 		made, err := x.Suggestions(t.Context())
 		if err != nil || len(made) != 1 || made[0].Text != "B" {
 			t.Errorf("suggestions: %+v, %v", made, err)
+		}
+		var copied string
+		if err := x.db.QueryRowContext(t.Context(), `SELECT copy FROM record_copies JOIN record_edits USING (record)`).Scan(&copied); err != nil || copied != "before" {
+			t.Errorf("the copy from before a write: %q, %v", copied, err)
 		}
 		c, err := x.Coverage(t.Context())
 		if err != nil || c.BeyondPosts || c.Documents != 2 || c.Unread != 1 || c.ProvesUnused() {

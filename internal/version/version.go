@@ -30,9 +30,6 @@ func Current() Build {
 
 func of(version string, info *debug.BuildInfo) Build {
 	b := Build{Version: version, Source: "https://github.com/kevin-burns/ghost-images"}
-	if m := info.Main.Version; version == "dev" && m != "" && m != "(devel)" {
-		b.Version = strings.TrimPrefix(m, "v")
-	}
 	changed := false
 	for _, s := range info.Settings {
 		switch s.Key {
@@ -44,6 +41,10 @@ func of(version string, info *debug.BuildInfo) Build {
 	}
 	if b.Commit != "" && changed {
 		b.Commit += " with local changes"
+	}
+	// Go makes up a version from a commit, which says no more than the commit does.
+	if m := info.Main.Version; version == "dev" && b.Commit == "" && m != "" && m != "(devel)" {
+		b.Version = strings.TrimPrefix(m, "v")
 	}
 	return b
 }
