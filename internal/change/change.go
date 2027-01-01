@@ -23,7 +23,8 @@ type Post struct {
 	library.Document
 	// Editable are the uses whose alt text a Writer may change. Document.Images can hold more: in
 	// an HTML or Markdown card the alt text is part of the author's own text, so the owner must
-	// allow it first.
+	// allow it first. There is one entry for each use, also for equal ones, and URL, Role and Alt
+	// are the same as there.
 	Editable []library.ImageUse
 	// Raw is what the site sent, and is kept before a change.
 	Raw []byte
@@ -63,7 +64,7 @@ const (
 // Record is one write to one document, kept with a copy of the document from before.
 type Record struct {
 	ID       int64
-	Document library.Document // without its images
+	Document library.Document // only its ID, kind, title, URL and status
 	Edits    []Edit
 	At       time.Time
 	State    State

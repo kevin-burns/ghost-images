@@ -404,6 +404,26 @@ func decide(ctx context.Context, store Store, items []Item, ids []int64, change 
 	return chosen, store.Decide(ctx, decisions)
 }
 
+// Reopen puts the accepted suggestions for these places back on the review list, as after a write
+// is taken back. Rejected ones stay as they are.
+func Reopen(ctx context.Context, store Store, places []Place) error {
+	all, err := store.Suggestions(ctx)
+	if err != nil {
+		return err
+	}
+	var open []Suggestion
+	for _, s := range all {
+		if s.State == Accepted && slices.Contains(places, s.Place) {
+			s.State = Open
+			open = append(open, s)
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	return store.Decide(ctx, open)
+}
+
 // ErrModel is returned by ParseModel.
 var ErrModel = errors.New("give the model as ollama/<name> or mistral/<name>")
 

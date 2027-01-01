@@ -155,6 +155,8 @@ For decisions 5, 6 and 11 and item 14. Decided 2027-01-01.
 - **`undo <n>` takes back one write.** It puts the old alt texts back where the new ones are still
   there, and refuses where someone has edited them since. Other edits to the post stay. It is a write
   too: same locks, same copy, same history. The suggestions go back to the review list as open.
+- **No guessing.** An image can be in a post twice, with two different old texts. If both got the same new
+  text, `undo` could not tell them apart, so one is filled and the other is left out with a note.
 - **`history` lists the writes**, and `history copy <n>` prints the kept copy of the post. Both are in
   the local index file, so deleting that file loses them.
 
@@ -242,7 +244,7 @@ Checked on 2027-01-01 against Clean Architecture (Martin) and A Philosophy of So
 | `internal/audit` | the audit rules over library types, and the ports for asking whether an image loads and for comparing files | `library` |
 | `internal/change` | `plan` and `apply`, the kept copy, the conflict check; the write port | `library` |
 | `internal/ghost` | the Ghost adapter: API client, card markup, Lexical, URL layout | `library`, `change` |
-| `internal/index` | the SQLite adapter | `library`, `suggest` |
+| `internal/index` | the SQLite adapter | `library`, `suggest`, `change` |
 | `internal/webcheck` | asks any web server whether an image loads, how large it is and what is in it; separate from `ghost` because it follows redirects and must never hold a key | `audit`, `suggest` |
 | `internal/suggest` | which places to ask about, the question, the checks on an answer, the review list and its decisions; the ports for models and for keeping suggestions | `library`, `audit` |
 | `internal/describe` | the model providers, Ollama and Mistral | `suggest` |
