@@ -121,6 +121,7 @@ func newServer(ctx context.Context, cfg Config, host, code string) (*Server, err
 	mux.HandleFunc("GET /suggest/confirm", s.page(s.confirmPage))
 	mux.HandleFunc("POST /suggest/start", s.page(s.startSuggest))
 	mux.HandleFunc("GET /suggest/run", s.page(s.runPage))
+	mux.HandleFunc("POST /look", s.page(s.setLook))
 	mux.HandleFunc("GET /work/status", s.workStatus)
 	mux.HandleFunc("POST /work/stop", s.stopWork)
 	s.handler = http.StripPrefix(s.prefix, http.NewCrossOriginProtection().Handler(mux))

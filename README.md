@@ -412,9 +412,15 @@ for the rest.
 ./ghost-images serve
 ```
 
-It starts a web app on your computer and prints its address. Open that address in your browser.
+It starts a web app on your computer and prints its address. Open that address in your browser: in
+most terminals you can hold Cmd (on a Mac) or Ctrl and click it, or you can copy and paste it. Keep
+the terminal window open while you use the app.
+
 The app uses the same settings and the same local index as the commands. It cannot change your site;
 `plan`, `apply` and `undo` stay in the terminal. Ctrl-C ends it. Use `--port <n>` for a fixed port.
+
+The app is light or dark, as your computer is set. The switch at the top right changes that, and is
+remembered for the site.
 
 | page | what is there |
 |---|---|

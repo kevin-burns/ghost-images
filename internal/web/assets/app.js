@@ -19,10 +19,29 @@ document.addEventListener("error", (event) => {
 }, true);
 
 document.addEventListener("DOMContentLoaded", () => {
+  colours();
   copyButtons();
   review();
   work();
 });
+
+// colours changes them at once, without a new page, which would lose a typed text.
+function colours() {
+  const form = document.querySelector("[data-look-form]");
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const chosen = event.submitter.value;
+    document.documentElement.dataset.look = chosen;
+    for (const button of form.querySelectorAll("button")) button.setAttribute("aria-pressed", button.value === chosen);
+    // If this fails, the choice lasts as long as the page.
+    fetch(form.action, {
+      method: "POST",
+      body: new URLSearchParams({ look: chosen }),
+      redirect: "manual",
+      keepalive: true,
+    }).catch(() => {});
+  });
+}
 
 function copyButtons() {
   for (const button of document.querySelectorAll("[data-copy-from]")) {

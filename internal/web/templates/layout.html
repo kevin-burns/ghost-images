@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-look="{{.Look}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -22,6 +22,10 @@
 <a href="{{at "/audits"}}"{{if eq .Tab "audits"}} aria-current="page"{{end}}>Audits</a>
 <a href="{{at "/review"}}"{{if eq .Tab "review"}} aria-current="page"{{end}}>Review alt text</a>
 </nav>
+{{with .Looks}}<form class="look" method="post" action="{{at "/look"}}" data-look-form role="group" aria-label="Colours">
+<input type="hidden" name="to" value="{{$.Here}}">
+{{range .}}<button name="look" value="{{.}}" aria-pressed="{{eq . $.Look}}">{{.}}</button>{{end}}
+</form>{{end}}
 </header>
 <main id="main" tabindex="-1">
 {{if .Reload}}<noscript><p class="note">This page updates every 30 seconds. <a href="{{at .Work.Path}}">Update</a> now.</p></noscript>{{end}}

@@ -46,6 +46,10 @@ func (s *Server) parsePages() map[string]*template.Template {
 // view is what every page has, and the Data of its own.
 type view struct {
 	Title, Tab, Site string
+	// Look is the chosen colours, one of Looks, and Here the page to come back to after a change.
+	// Looks is empty while there is no index to keep the choice.
+	Look, Here string
+	Looks      []string
 	// Work is the work that goes on, if any.
 	Work *status
 	// Reload is set on the page of running work, which reloads itself without a script.
@@ -139,10 +143,18 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, a answer) {
 		a.view.Work = &work
 		a.view.Reload = work.Path() == r.URL.Path
 	}
+	a.view.Look, a.view.Here = looks[0], "/"
+	if r.Method == http.MethodGet {
+		a.view.Here = r.URL.RequestURI()
+	}
 	if idx, err := s.open(r.Context(), false); err == nil {
+		a.view.Look = look(r.Context(), idx)
 		if state, err := idx.State(r.Context()); err == nil {
 			if u, err := url.Parse(state.Site); err == nil {
 				a.view.Site = u.Host + u.Path
+			}
+			if !state.RefreshedAt.IsZero() {
+				a.view.Looks = looks
 			}
 		}
 	}

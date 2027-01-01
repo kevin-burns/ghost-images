@@ -465,6 +465,24 @@ func TestServeLibrary(t *testing.T) {
 	}
 }
 
+func TestServeKeepsTheColours(t *testing.T) {
+	b, _ := newSuggest(t, "a.png")
+	a := start(t, b)
+	contains(t, a.get("/?q=a").body, `<html lang="en" data-look="auto">`, `value="auto" aria-pressed="true"`, `name="to" value="/?q=a"`)
+	got := a.post("/look", url.Values{"look": {"dark"}, "to": {"/?q=a"}})
+	contains(t, got.body, `data-look="dark"`, `value="dark" aria-pressed="true"`, `value="auto" aria-pressed="false"`)
+	if got.path != "/?q=a" {
+		t.Errorf("after choosing, at %s", got.path)
+	}
+	contains(t, start(t, b).get("/audits").body, `data-look="dark"`) // the next launch keeps it
+	contains(t, a.post("/look", url.Values{"look": {`"><script>`}}).body, `data-look="auto"`)
+	for _, to := range []string{"//evil.example/", "https://evil.example/", "/../audits", "evil", "%"} {
+		if got := a.post("/look", url.Values{"look": {"light"}, "to": {to}}); got.code != http.StatusOK || got.path != "/" {
+			t.Errorf("to %q leads to %d %s", to, got.code, got.path)
+		}
+	}
+}
+
 func TestServeImage(t *testing.T) {
 	b, _ := newSuggest(t, "quay.png", "desk.png=A desk by a window")
 	b.suggest(t, "--model", "ollama/seer")

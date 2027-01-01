@@ -283,6 +283,10 @@ background, one at a time. Every page shows that one is running.
 long work and has an Update link. The script adds the live progress and the keys for reviewing,
 which can be turned off. The index keeps that choice, because the address changes at each launch.
 
+**Colours**: light, or dark in graphite rather than black, as the computer is set. A switch for auto,
+light and dark is on every page once there is an index, which keeps the choice. The film of the
+contact sheet is dark in both.
+
 **One set of rules**: what the commands and the web app both need, such as the alt-text audit of an
 index, the remembered model and finding an image by name, moves out of `internal/cli` into the use
 cases. `internal/web` does not import `internal/cli`, or the other way round.
