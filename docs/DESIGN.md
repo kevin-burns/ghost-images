@@ -120,6 +120,30 @@ Later: upload that cleans the image first (resize, WebP, strip EXIF/GPS, alt tex
 originals; originals that expose where a photo was taken; licence tracking; several sites in one config; and unused-image detection for
 self-hosted installs (look at ghost-purge-images first).
 
+## Proposal: suggesting alt text (not decided)
+
+For items 9 and 14. Proposed 2027-01-01.
+
+- **A model that sees the image, given the post as context.** The image says what is there; the
+  post says what matters and what things are called. Post text alone is not enough: it produces a
+  summary of the post, which the title already gives, and can claim things the image does not show.
+- **The context** is the post title, the caption, and for an image in the text the nearest heading
+  and the paragraphs around it.
+- **Three outcomes, not one.** The W3C guidance (w3.org/WAI/tutorials/images) treats these apart:
+  a simple picture gets a short description; a chart, diagram or screenshot gets a short
+  description, and a note if the post does not carry its information as text; a decorative image
+  gets an empty alt text.
+- **Decorative is the author's decision**, as the W3C says. The model may propose it. The answer is
+  kept in the local index, must survive a full refresh, and takes the image off the audit's list.
+- **Length**: at most 191 characters for a feature image, which is Ghost's limit.
+- **Nothing is written without approval**: suggestions go to a review list, then `plan` and `apply`.
+- **Privacy**: a local model is the default. Before a cloud provider is used, say that images and
+  post text, drafts included, leave the computer.
+- **Open**: send the processed file, not the original? It is up to 2000 pixels wide and Ghost has
+  removed its metadata. This would be an exception to the rule in item 1.
+- **Open**: which local model is good enough. Judge a few on the same 20 or so images, by hand,
+  with and without the post as context, before choosing a default.
+
 ## How it is verified
 
 - Parsing and audit rules (images out of post HTML and Lexical, alt-text quality): unit tests
