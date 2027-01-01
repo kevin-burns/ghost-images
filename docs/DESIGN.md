@@ -215,7 +215,7 @@ use cases with thin front ends on top.
 
 | who drives | front end | state |
 |---|---|---|
-| a person | commands and the web app | commands exist; the web app is being built |
+| a person | commands and the web app | both exist; the web app cannot write yet |
 | an agent with a shell | the same commands with `--json` | works today |
 | an agent without a shell, such as a desktop app | `ghost-images mcp`, a local MCP server over stdio | later |
 | nobody: a scheduled run | commands with a configured model | later |
@@ -251,7 +251,8 @@ no switch in the browser, and no page asks for a key.
 - It listens on 127.0.0.1 only, on a free port or the one given with `--port`.
 - Each launch makes a random token. The address that is opened holds it once; the answer sets it as
   a cookie (`HttpOnly`, `SameSite=Strict`) and redirects to an address without it. Any request
-  without the cookie is refused.
+  without the cookie is refused. The cookie is not `Secure`: the app is plain HTTP, and Safari's
+  WebKit drops a `Secure` cookie on `http://127.0.0.1`.
 - A request whose `Host` is not the exact address is refused, which stops DNS rebinding.
 - Every change is a POST, checked with `http.CrossOriginProtection`.
 - A strict Content Security Policy: scripts and styles only from the app itself, none inline. No
@@ -299,12 +300,12 @@ Checked on 2027-01-01 against Clean Architecture (Martin) and A Philosophy of So
 | package | holds | may import |
 |---|---|---|
 | `internal/library` | images, their uses, how complete the crawl was; the CMS and index ports | standard library only |
-| `internal/audit` | the audit rules over library types, and the ports for asking whether an image loads and for comparing files | `library` |
+| `internal/audit` | the audit rules over library types, and the ports for asking whether an image loads, for comparing files and for reading what the alt-text audit needs | `library` |
 | `internal/change` | `plan` and `apply`, the kept copy, the conflict check; the write port | `library` |
 | `internal/ghost` | the Ghost adapter: API client, card markup, Lexical, URL layout | `library`, `change` |
 | `internal/index` | the SQLite adapter | `library`, `suggest`, `change` |
 | `internal/webcheck` | asks any web server whether an image loads, how large it is and what is in it; separate from `ghost` because it follows redirects and must never hold a key | `audit`, `suggest` |
-| `internal/suggest` | which places to ask about, the question, the checks on an answer, the review list and its decisions; the ports for models and for keeping suggestions | `library`, `audit` |
+| `internal/suggest` | which places to ask about, which model is chosen, the question, the checks on an answer, the review list and its decisions; the ports for models and for keeping suggestions and settings | `library`, `audit` |
 | `internal/describe` | the model providers, Ollama and Mistral | `suggest` |
 | `internal/version` | the version set at build time | nothing |
 | `internal/web`, `internal/cli` | the two ways in; they translate and hold no rules | the use cases, never an adapter |
