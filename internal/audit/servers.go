@@ -34,14 +34,25 @@ func (s *servers) gaveNoAnswer(address string) {
 }
 
 // inParallel calls do for 0 to n-1, a few at once. It returns an error if ctx ended, because
-// then some calls were cut short or never made.
+// then some calls were cut short or never made. A panic in a call is raised again here, where
+// the caller can recover from it.
 func inParallel(ctx context.Context, n int, do func(i int)) error {
 	next := make(chan int)
 	var workers sync.WaitGroup
+	var once sync.Once
+	var fault any
+	call := func(i int) {
+		defer func() {
+			if p := recover(); p != nil {
+				once.Do(func() { fault = p })
+			}
+		}()
+		do(i)
+	}
 	for range atOnce {
 		workers.Go(func() {
 			for i := range next {
-				do(i)
+				call(i)
 			}
 		})
 	}
@@ -53,5 +64,8 @@ func inParallel(ctx context.Context, n int, do func(i int)) error {
 	}
 	close(next)
 	workers.Wait()
+	if fault != nil {
+		panic(fault)
+	}
 	return ctx.Err()
 }

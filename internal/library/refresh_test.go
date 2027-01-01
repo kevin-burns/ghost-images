@@ -236,3 +236,18 @@ func TestLookingForOriginalsGivesUp(t *testing.T) {
 		t.Errorf("tried %d images that all failed", len(s.checked))
 	}
 }
+
+type faultySite struct{ *site }
+
+func (faultySite) Original(context.Context, string) (string, error) { panic("fault") }
+
+// A fault while originals are looked up reaches the caller, which can then recover.
+func TestRefreshPassesAPanicToItsCaller(t *testing.T) {
+	defer func() {
+		if p := recover(); p != "fault" {
+			t.Errorf("recovered %v", p)
+		}
+	}()
+	s := faultySite{&site{address: "https://b.example"}}
+	_, _ = library.Refresh(t.Context(), s, &memory{originals: map[string]string{"https://b.example/a.png": ""}}, false, t0)
+}
