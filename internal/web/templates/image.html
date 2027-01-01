@@ -17,11 +17,11 @@
 </div>
 </div>
 <h2>Where it is used</h2>
-{{if .Uses}}<div class="scroll"><table><thead><tr><th scope="col">Post or page</th><th scope="col">Used as</th><th scope="col">Alt text there</th><th scope="col">Last edited</th></tr></thead><tbody>
+{{if .Uses}}<div class="scroll"><table><thead><tr><th scope="col">Where</th><th scope="col">Used as</th><th scope="col">Alt text there</th><th scope="col">Last edited</th></tr></thead><tbody>
 {{range .Uses}}<tr><td>{{template "post" .Place.Document}}</td><td><span class="tag">{{role .Place.Use.Role}}</span></td>
 <td>{{if .Place.Use.Role.HasAltText}}{{if .Place.Use.Alt}}{{.Place.Use.Alt}}{{with .Problem}} <span class="missing">({{.}})</span>{{end}}{{else}}<span class="{{if .Problem}}missing{{end}}">no alt text</span>{{end}}{{else}}<span class="hint">has none</span>{{end}}</td>
 <td>{{when .Place.Document.UpdatedAt}}</td></tr>{{end}}
-</tbody></table></div>{{else}}<p class="note">No post or page uses it.</p>{{end}}
+</tbody></table></div>{{else}}<p class="note">Nothing that ghost-images reads uses it.</p>{{end}}
 <h2>Suggestions</h2>
 {{if .Suggestions}}<ul class="list">{{range .Suggestions}}<li><a href="{{at .Link}}">{{.Text}}</a><p class="hint">{{.State}}, for {{.Placement.Document.Title}}, {{role .Role}}, suggested by {{.By}}</p></li>{{end}}</ul>
 {{else}}<p class="lede">None.</p>{{end}}

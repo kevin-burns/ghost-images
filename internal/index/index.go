@@ -110,6 +110,37 @@ CREATE TABLE record_copies (
 	record INTEGER PRIMARY KEY REFERENCES records (id),
 	copy   BLOB NOT NULL
 ) STRICT;
+`, `
+-- More kinds of document. SQLite cannot change a CHECK, so both tables are made again. Renaming
+-- the new documents table also changes the reference to it.
+CREATE TABLE new_documents (
+	kind       TEXT NOT NULL CHECK (kind IN ('post', 'page', 'tag', 'author', 'newsletter', 'site')),
+	id         TEXT NOT NULL,
+	title      TEXT NOT NULL,
+	url        TEXT NOT NULL,
+	status     TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	unread     TEXT NOT NULL,
+	PRIMARY KEY (kind, id)
+) STRICT;
+INSERT INTO new_documents SELECT kind, id, title, url, status, updated_at, unread FROM documents;
+CREATE TABLE new_uses (
+	kind     TEXT NOT NULL,
+	document TEXT NOT NULL,
+	position INTEGER NOT NULL,
+	image    INTEGER NOT NULL REFERENCES images (id),
+	role     TEXT NOT NULL,
+	alt      TEXT NOT NULL,
+	caption  TEXT NOT NULL,
+	PRIMARY KEY (kind, document, position),
+	FOREIGN KEY (kind, document) REFERENCES new_documents (kind, id) ON DELETE CASCADE
+) STRICT;
+INSERT INTO new_uses SELECT kind, document, position, image, role, alt, caption FROM uses;
+DROP TABLE uses;
+DROP TABLE documents;
+ALTER TABLE new_documents RENAME TO documents;
+ALTER TABLE new_uses RENAME TO uses;
+CREATE INDEX uses_by_image ON uses (image);
 `}
 
 // Index is an open index file.
@@ -421,8 +452,9 @@ func (x *Index) Coverage(ctx context.Context) (library.Coverage, error) {
 	var c library.Coverage
 	var at string
 	err := x.db.QueryRowContext(ctx, `SELECT at, sees_everything,
-		(SELECT count(*) FROM documents), (SELECT count(*) FROM documents WHERE unread <> '') FROM refresh`).
-		Scan(&at, &c.SeesEverything, &c.Documents, &c.Unread)
+		(SELECT count(*) FROM documents WHERE kind IN ('post', 'page')), (SELECT count(*) FROM documents WHERE unread <> ''),
+		EXISTS (SELECT 1 FROM documents WHERE kind = 'site') FROM refresh`).
+		Scan(&at, &c.SeesEverything, &c.Documents, &c.Unread, &c.BeyondPosts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return library.Coverage{}, nil
 	}

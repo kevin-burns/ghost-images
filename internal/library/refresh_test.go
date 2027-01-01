@@ -190,15 +190,33 @@ func TestRefreshRefusesAnotherSitesIndex(t *testing.T) {
 	}
 }
 
+// Site settings have no time of change, so nothing would show that they changed.
+func TestWhatHasNoTimeIsAlwaysReadAndOnlyArticlesAreCounted(t *testing.T) {
+	settings := library.Document{ID: "site", Kind: library.KindSite}
+	tag := library.Document{ID: "t", Kind: library.KindTag, UpdatedAt: t0}
+	s, m := &site{docs: []library.Document{post("1", t0), tag, settings}}, &memory{}
+	if got := refresh(t, s, m, false); got != (library.Result{Added: 1}) {
+		t.Errorf("first: %+v", got)
+	}
+	s.fetched, s.docs = nil, []library.Document{post("1", t0), settings}
+	if got := refresh(t, s, m, false); got != (library.Result{Unchanged: 1}) || !slices.Equal(s.fetched, []string{"site"}) {
+		t.Errorf("second: %+v, fetched %v", got, s.fetched)
+	}
+	if _, kept := m.state.Documents[tag.Ref()]; kept {
+		t.Error("the deleted tag is still there")
+	}
+}
+
 func TestUnusedNeedsACompleteRead(t *testing.T) {
 	for _, tt := range []struct {
 		c    library.Coverage
 		want bool
 	}{
 		{library.Coverage{}, false},
-		{library.Coverage{RefreshedAt: t0, SeesEverything: true, Documents: 3}, true},
-		{library.Coverage{RefreshedAt: t0, SeesEverything: true, Documents: 3, Unread: 1}, false},
-		{library.Coverage{RefreshedAt: t0, Documents: 3}, false},
+		{library.Coverage{RefreshedAt: t0, SeesEverything: true, BeyondPosts: true, Documents: 3}, true},
+		{library.Coverage{RefreshedAt: t0, SeesEverything: true, BeyondPosts: true, Documents: 3, Unread: 1}, false},
+		{library.Coverage{RefreshedAt: t0, SeesEverything: true, Documents: 3}, false}, // by a version that read only posts
+		{library.Coverage{RefreshedAt: t0, BeyondPosts: true, Documents: 3}, false},
 	} {
 		if got := tt.c.ProvesUnused(); got != tt.want {
 			t.Errorf("%+v: got %t", tt.c, got)

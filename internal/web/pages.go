@@ -299,6 +299,18 @@ func roleName(r library.Role) string {
 		return "card image"
 	case library.RoleLinkPreview:
 		return "link preview"
+	case library.RoleTag:
+		return "tag image"
+	case library.RoleProfile:
+		return "author photo"
+	case library.RoleCover:
+		return "cover image"
+	case library.RoleHeader:
+		return "newsletter header"
+	case library.RoleLogo:
+		return "site logo"
+	case library.RoleIcon:
+		return "site icon"
 	}
 	return string(r)
 }

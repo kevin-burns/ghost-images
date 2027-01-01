@@ -4,6 +4,9 @@ What changed for people who use `ghost-images`. The notes of each release are it
 
 ## [Unreleased]
 
+- Reads the images of tags, authors, newsletters and the site settings too, so they are no longer listed
+  as unused, and the audits for broken, external and duplicate images include them. After the update,
+  `images --unused` asks for one `refresh` first. An index that this version has opened cannot be opened by 0.1.0.
 - `version` and the foot of each page in the web app say which commit a build was made from and where
   its source code is.
 

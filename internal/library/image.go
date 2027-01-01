@@ -24,6 +24,14 @@ const (
 	RoleCard Role = "card"
 	// RoleLinkPreview is an icon or thumbnail fetched from a linked page.
 	RoleLinkPreview Role = "link-preview"
+
+	// The images of a tag, an author, a newsletter and the site have no alt text either.
+	RoleTag     Role = "tag-image"
+	RoleProfile Role = "profile-image"
+	RoleCover   Role = "cover-image"
+	RoleHeader  Role = "header-image"
+	RoleLogo    Role = "logo"
+	RoleIcon    Role = "icon"
 )
 
 // HasAltText reports whether an author can set the alt text of an image in this role.

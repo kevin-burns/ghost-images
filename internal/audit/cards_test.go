@@ -27,7 +27,7 @@ func TestSocialCards(t *testing.T) {
 		{"one set to the feature image", "f", "f", "", "", "f", "f", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			d := library.Document{ID: "1", Images: []library.ImageUse{{URL: "in the text", Role: library.RoleContent}}}
+			d := library.Document{ID: "1", Kind: library.KindPost, Images: []library.ImageUse{{URL: "in the text", Role: library.RoleContent}}}
 			for role, url := range map[library.Role]string{library.RoleFeature: tt.feature, library.RoleOpenGraph: tt.og, library.RoleTwitter: tt.x} {
 				if url != "" {
 					d.Images = append(d.Images, library.ImageUse{URL: url, Role: role})
@@ -50,5 +50,15 @@ func TestSocialCards(t *testing.T) {
 				t.Errorf("got %+v", f)
 			}
 		})
+	}
+}
+
+func TestOnlyArticlesAreCheckedForSocialCards(t *testing.T) {
+	var docs []library.Document
+	for _, k := range []library.Kind{library.KindPost, library.KindPage, library.KindTag, library.KindAuthor, library.KindNewsletter, library.KindSite} {
+		docs = append(docs, library.Document{ID: "1", Kind: k})
+	}
+	if r := SocialCards(docs); r.Checked != 2 || len(r.Findings) != 2 {
+		t.Errorf("got %+v", r)
 	}
 }

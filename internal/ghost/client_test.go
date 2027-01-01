@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -54,12 +56,35 @@ func read(t *testing.T, c *Client) ([]library.Document, error) {
 		if err != nil {
 			return docs, err
 		}
+		if d.Kind == library.KindSite && len(d.Images) == 0 && d.Unread == "" {
+			continue // every site has one
+		}
 		docs = append(docs, d)
 	}
 	return docs, nil
 }
 
+// serve starts a site whose posts and pages h answers for. It has no tags, authors, newsletters
+// or settings; see serveAll for a site that does.
 func serve(t *testing.T, h http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	return serveAll(t, func(w http.ResponseWriter, r *http.Request) {
+		asked := path.Base(r.URL.Path)
+		if asked == "settings" {
+			_, _ = io.WriteString(w, `{"settings":[]}`)
+			return
+		}
+		for _, name := range []string{"tags", "users", "authors", "newsletters"} {
+			if asked == name {
+				answer(w, name, "", "null", 0)
+				return
+			}
+		}
+		h(w, r)
+	})
+}
+
+func serveAll(t *testing.T, h http.HandlerFunc) *httptest.Server {
 	t.Helper()
 	s := httptest.NewServer(h)
 	t.Cleanup(s.Close)

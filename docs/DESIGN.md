@@ -55,6 +55,9 @@ Ghost's own Content and Admin APIs.
 | Mistral takes images up to 20 MB, as PNG, JPEG, GIF or WebP | docs.mistral.ai, Known limitations | verified from docs 2027-01-01 |
 | Mistral's chat API takes images, as an address or as base64 | docs.mistral.ai, Vision | verified from docs 2027-01-01 |
 | `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
+| Images are also in tags (`feature_image` and social cards), users (`profile_image`, `cover_image`), newsletters (`header_image`) and settings (`logo`, `icon`, `cover_image`, social cards, `portal_button_icon`) | `schema.ts` and `default-settings.json` in the Ghost source; the field names in the Admin API's answers | read 2027-01-01; names verified live 2027-01-01 |
+| An integration's Admin API key may read those four, but not snippets or theme settings. A Contributor's staff token may not read newsletters | `middleware.js` and `permissions-data.ts` in the Ghost source | read 2027-01-01, checked live with one staff token only |
+| `order`, `fields` and `filter=id:[a,b]` work on tags, users and newsletters too. Settings have no time of change, and the Content API leaves the time out of tags | 104 tags, 3 users and 1 newsletter on one site; `clean.js` in the Ghost source | verified live 2027-01-01; Content API read only |
 | A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
 
 ## Decisions
@@ -94,8 +97,8 @@ safeguards in decision 6 exist and are tested.
 4. **Where used**: every post, page and feature image that uses an image. An image stays in the
    index after its last use, and that is the only way an unused one is found: Ghost does not
    list uploads, so images already unused before the first refresh stay unknown. "Unused" means
-   in no post or page: tag images, author photos and site settings are not read yet, and the
-   output says so.
+   that no post, page, tag, author, newsletter or site setting uses it. Theme files and settings,
+   code injection, snippets and emails that are not posts are not read, and the output says so.
 5. **Copy card**: put a ready Ghost image card (image, caption, alt text) on the clipboard.
 6. **Organise**: photographer credit, folders, notes, and hiding an image from views. Stored in
    the local index only; nothing is written to Ghost.

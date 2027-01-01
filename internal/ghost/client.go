@@ -75,17 +75,25 @@ func (c *Client) SeesEverything() bool { return c.key.isAdmin() }
 // Site returns the address the client was given.
 func (c *Client) Site() string { return c.base }
 
-// resources are the two kinds of content that hold images. Ghost serves them separately.
-var resources = []struct {
+// resource is a part of the API, and the kind of document that is in it.
+type resource struct {
 	name string
 	kind library.Kind
-}{{"posts", library.KindPost}, {"pages", library.KindPage}}
+}
+
+// resources are the two kinds of content that hold images. Ghost serves them separately. The
+// other places with images are in places.go.
+var resources = []resource{{"posts", library.KindPost}, {"pages", library.KindPage}}
 
 // List implements library.Source. It asks only for ids and times, so it is cheap.
 func (c *Client) List(ctx context.Context) ([]library.Stamp, error) {
-	var out []library.Stamp
-	for _, r := range resources {
+	out := []library.Stamp{{Ref: library.Ref{Kind: library.KindSite, ID: siteID}}}
+	for _, r := range append(slices.Clone(resources), c.places()...) {
 		for it, err := range c.browse(ctx, r.name, url.Values{"fields": {"id,updated_at"}, "limit": {strconv.Itoa(listSize)}}) {
+			if forbidden(err) && !r.kind.IsArticle() {
+				out = append(out, library.Stamp{Ref: library.Ref{Kind: r.kind, ID: whole}})
+				break
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -98,30 +106,47 @@ func (c *Client) List(ctx context.Context) ([]library.Stamp, error) {
 // Documents implements library.Source. A document deleted since it was listed is left out.
 func (c *Client) Documents(ctx context.Context, refs []library.Ref) iter.Seq2[library.Document, error] {
 	return func(yield func(library.Document, error) bool) {
-		for _, r := range resources {
+		for _, r := range append(slices.Clone(resources), c.places()...) {
 			var ids []string
 			for _, ref := range refs {
-				if ref.Kind == r.kind {
+				switch {
+				case ref.Kind != r.kind:
+				case ref.ID == whole:
+					if !yield(library.Document{ID: whole, Kind: r.kind, Title: "All " + r.name, Unread: mayNotRead}, nil) {
+						return
+					}
+				default:
 					ids = append(ids, ref.ID)
 				}
 			}
 			for batch := range slices.Chunk(ids, pageSize) {
 				q := url.Values{"formats": {"html"}, "limit": {strconv.Itoa(pageSize)}, "filter": {"id:[" + strings.Join(batch, ",") + "]"}}
+				if !r.kind.IsArticle() {
+					q.Del("formats")
+				}
 				for it, err := range c.browse(ctx, r.name, q) {
 					if err != nil {
 						yield(library.Document{}, err)
 						return
 					}
-					if !yield(it.document(r.kind), nil) {
+					d := it.place(r.kind)
+					if r.kind.IsArticle() {
+						d = it.document(r.kind)
+					}
+					if !yield(d, nil) {
 						return
 					}
 				}
 			}
 		}
+		if slices.Contains(refs, library.Ref{Kind: library.KindSite, ID: siteID}) {
+			yield(c.site(ctx))
+		}
 	}
 }
 
-// item is a post or page as Ghost sends it. Absent and null fields become empty.
+// item is a post or page as Ghost sends it, or a tag, author or newsletter, which have a name
+// in place of a title. Absent and null fields become empty.
 type item struct {
 	ID                  string    `json:"id"`
 	Title               string    `json:"title"`
@@ -134,6 +159,10 @@ type item struct {
 	FeatureImageCaption string    `json:"feature_image_caption"`
 	OGImage             string    `json:"og_image"`
 	TwitterImage        string    `json:"twitter_image"`
+	Name                string    `json:"name"`
+	ProfileImage        string    `json:"profile_image"`
+	CoverImage          string    `json:"cover_image"`
+	HeaderImage         string    `json:"header_image"`
 	// Access is sent only to a Content API key. False means html is empty or cut off at the
 	// paywall.
 	Access *bool `json:"access"`
@@ -184,16 +213,20 @@ func (c *Client) browse(ctx context.Context, resource string, q url.Values) iter
 				return
 			}
 			var part struct {
-				Posts []item `json:"posts"`
-				Pages []item `json:"pages"`
-				Meta  struct {
+				Meta struct {
 					Pagination *struct {
 						Total int  `json:"total"`
 						Next  *int `json:"next"`
 					} `json:"pagination"`
 				} `json:"meta"`
 			}
-			if err := json.Unmarshal(body, &part); err != nil {
+			var items []item
+			parts := map[string]json.RawMessage{}
+			err = errors.Join(json.Unmarshal(body, &part), json.Unmarshal(body, &parts))
+			if err == nil && parts[resource] != nil {
+				err = json.Unmarshal(parts[resource], &items)
+			}
+			if err != nil {
 				fail(fmt.Errorf("the answer is not JSON from Ghost; is a login page or proxy in front of the site? (%w)", err))
 				return
 			}
@@ -201,7 +234,7 @@ func (c *Client) browse(ctx context.Context, resource string, q url.Values) iter
 				fail(errors.New("the answer has no page count, so it may not be from Ghost"))
 				return
 			}
-			for _, it := range append(part.Posts, part.Pages...) {
+			for _, it := range items {
 				seen++
 				if !yield(it, nil) {
 					return

@@ -79,7 +79,7 @@ const usage = `ghost-images builds a local library of the images on a Ghost site
 Usage:
   ghost-images refresh [--full] [--json]       read the site and update the local index
   ghost-images images [--unused] [--json]      list the images and how often each is used
-  ghost-images where-used <image> [--json]     list the posts and pages that use an image
+  ghost-images where-used <image> [--json]     list every place that uses an image
   ghost-images search <words> [--json]         find images by file name, alt text and caption
   ghost-images decorative [--undo] <image>...  mark images that need no alt text
   ghost-images decorative [--json]             list the images marked as decorative
@@ -250,7 +250,7 @@ func (a App) refresh(ctx context.Context, args []string) (err error) {
 			Coverage  coverageJSON `json:"coverage"`
 		}{res.Added, res.Updated, res.Removed, res.Unchanged, toJSON(cov)})
 	}
-	return a.print(fmt.Sprintf("%d added, %d updated, %d removed, %d unchanged\n%s%s",
+	return a.print(fmt.Sprintf("%d added, %d updated, %d removed, %d unchanged posts and pages\n%s%s",
 		res.Added, res.Updated, res.Removed, res.Unchanged, describeOriginals(images), describe(cov)))
 }
 
@@ -325,7 +325,7 @@ func (a App) images(ctx context.Context, args []string) error {
 		}
 		fmt.Fprintf(&b, "\n%d images. %s", len(shown), describe(cov))
 		if *unused {
-			b.WriteString("These are in no post or page. Before you delete one, check that it is not a tag image,\nan author photo, the site logo or part of the theme: ghost-images does not read those.\n")
+			b.WriteString("No post, page, tag, author, newsletter or site setting uses these. Before you delete one, check your theme\nand its settings, code injection, snippets and the emails members get: ghost-images does not read those.\n")
 		}
 		return a.print(b.String())
 	})
@@ -460,7 +460,7 @@ func writeUses(b *strings.Builder, i library.Image, places []library.Placement) 
 	}
 	_ = w.Flush() // writing to a strings.Builder does not fail
 	if len(places) == 0 {
-		b.WriteString("  no post or page uses it\n")
+		b.WriteString("  nothing that ghost-images reads uses it\n")
 	}
 	b.WriteString("\n")
 }
@@ -753,6 +753,9 @@ func problemText(f audit.Finding) string {
 }
 
 func title(d library.Document) string {
+	if !d.Kind.IsArticle() {
+		return clean(d.Title) + " (" + string(d.Kind) + ")"
+	}
 	if d.Status == "published" {
 		return clean(d.Title)
 	}
@@ -773,6 +776,18 @@ func roleName(r library.Role) string {
 		return "card image"
 	case library.RoleLinkPreview:
 		return "link preview"
+	case library.RoleTag:
+		return "tag image"
+	case library.RoleProfile:
+		return "author photo"
+	case library.RoleCover:
+		return "cover image"
+	case library.RoleHeader:
+		return "newsletter header"
+	case library.RoleLogo:
+		return "site logo"
+	case library.RoleIcon:
+		return "site icon"
 	}
 	return string(r)
 }
@@ -791,6 +806,9 @@ func altText(u library.ImageUse) string {
 // describe says what the numbers are based on.
 func describe(c library.Coverage) string {
 	s := fmt.Sprintf("From %d posts and pages, read %s.\n", c.Documents, c.RefreshedAt.Local().Format("2006-01-02 15:04"))
+	if !c.BeyondPosts {
+		s += "Images of tags, authors, newsletters and the site itself are not read yet. Run refresh to read them.\n"
+	}
 	if c.Unread > 0 {
 		s += fmt.Sprintf("%d could not be read completely, so some uses may be missing.\n", c.Unread)
 	}
@@ -823,12 +841,13 @@ func (a App) json(v any) error {
 type coverageJSON struct {
 	RefreshedAt    time.Time `json:"refreshed_at"`
 	SeesEverything bool      `json:"sees_everything"`
+	BeyondPosts    bool      `json:"beyond_posts"`
 	Documents      int       `json:"documents"`
 	Unread         int       `json:"unread"`
 }
 
 func toJSON(c library.Coverage) coverageJSON {
-	return coverageJSON{c.RefreshedAt, c.SeesEverything, c.Documents, c.Unread}
+	return coverageJSON{c.RefreshedAt, c.SeesEverything, c.BeyondPosts, c.Documents, c.Unread}
 }
 
 type imageJSON struct {
