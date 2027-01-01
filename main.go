@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
@@ -116,7 +115,6 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		Stdin:  stdin,
 		Stdout: stdout,
 		Stderr: stderr,
-		Browse: browse,
 	}
 	app.Serve = func(ctx context.Context, port int, ready func(string)) error {
 		return web.Run(ctx, webConfig(app, getenv), port, ready)
@@ -154,6 +152,8 @@ func webConfig(app cli.App, getenv func(string) string) web.Config {
 func redactor(keys ...string) func(string) string {
 	var pairs []string
 	for _, key := range keys {
+		// As ghost.ParseKey reads it: a key set from a file often ends in a line break.
+		key = strings.TrimSpace(key)
 		// An Admin API key is an id and a secret, and the secret alone is enough to sign with.
 		_, secret, _ := strings.Cut(key, ":")
 		for _, s := range []string{key, secret} {
@@ -163,34 +163,6 @@ func redactor(keys ...string) func(string) string {
 		}
 	}
 	return strings.NewReplacer(pairs...).Replace
-}
-
-// browse opens address with the program that the system has for it. No shell sees the address.
-func browse(ctx context.Context, address string) error {
-	// Only the app's own address is ever handed to another program.
-	link, err := url.Parse(address)
-	if err != nil || link.Scheme != "http" || link.Hostname() != "127.0.0.1" {
-		return errors.New("that is not the address of the app")
-	}
-	// The browser may stay a child of that program, and must not end when this one does.
-	ctx = context.WithoutCancel(ctx)
-	var command *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		command = exec.CommandContext(ctx, "open")
-	case "windows":
-		command = exec.CommandContext(ctx, "rundll32", "url.dll,FileProtocolHandler")
-	default:
-		command = exec.CommandContext(ctx, "xdg-open")
-	}
-	// The address is added here because gosec takes only constants as arguments of a command,
-	// and this one is made at each launch. The check above is what limits it.
-	command.Args = append(command.Args, link.String())
-	if err := command.Start(); err != nil {
-		return err
-	}
-	go func() { _ = command.Wait() }() // nothing is done with how it ends
-	return nil
 }
 
 func apiKey(getenv func(string) string) (ghost.Key, error) {

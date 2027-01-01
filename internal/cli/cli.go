@@ -67,9 +67,7 @@ type App struct {
 	// Serve runs the web app on the given port, or a free one if it is 0, until ctx ends. It
 	// calls ready once with the address to open.
 	Serve func(ctx context.Context, port int, ready func(address string)) error
-	// Browse opens an address in the owner's browser.
-	Browse func(ctx context.Context, address string) error
-	Now    func() time.Time
+	Now   func() time.Time
 	// Stdin is where the answer to a question is read.
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -102,7 +100,7 @@ Usage:
   ghost-images audit broken-images [--json]    ask for every image and list those that do not load
   ghost-images audit external-images [--json]  list images that are on someone else's server
   ghost-images audit duplicates [--json]       list images that were uploaded more than once
-  ghost-images serve [--port <n>] [--no-open]  open the web app in your browser
+  ghost-images serve [--port <n>]             start the web app and print its address
   ghost-images version
 
 <image> is an address, or a file name such as harbour.jpg.
