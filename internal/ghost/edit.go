@@ -20,7 +20,10 @@ import (
 var idShape = regexp.MustCompile(`^[0-9a-f]{24}$`)
 
 // Reader reads one document at a time, as it is before a change. It cannot write.
-type Reader struct{ c *Client }
+type Reader struct {
+	c     *Client
+	cards bool // also the alt texts in HTML and Markdown cards
+}
 
 // Editor reads documents and changes the alt text in them.
 type Editor struct{ Reader }
@@ -31,8 +34,9 @@ var (
 )
 
 // NewReader is like Connect, but takes no Content API key: it cannot see a document as it is
-// stored, which planning a change needs.
-func NewReader(siteURL string, key Key) (*Reader, error) {
+// stored, which planning a change needs. With cards, which needs the user's permission, the
+// images in HTML and Markdown cards can be edited too.
+func NewReader(siteURL string, key Key, cards bool) (*Reader, error) {
 	if key.parts != nil && !key.isAdmin() {
 		return nil, errors.New("changing a site needs an Admin API key or a staff access token, not a Content API key")
 	}
@@ -40,12 +44,12 @@ func NewReader(siteURL string, key Key) (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{c}, nil
+	return &Reader{c, cards}, nil
 }
 
 // NewEditor is like NewReader, for a caller that also writes.
-func NewEditor(siteURL string, key Key) (*Editor, error) {
-	r, err := NewReader(siteURL, key)
+func NewEditor(siteURL string, key Key, cards bool) (*Editor, error) {
+	r, err := NewReader(siteURL, key, cards)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +66,7 @@ func (r *Reader) Read(ctx context.Context, ref library.Ref) (change.Post, error)
 	if err != nil {
 		return change.Post{}, fmt.Errorf("read the %s: %w", ref.Kind, mark(err))
 	}
-	return postFrom(answer, resource, ref)
+	return postFrom(answer, resource, ref, r.cards)
 }
 
 // Write implements change.Writer. The request holds the time Ghost sent, so that Ghost can
@@ -73,7 +77,7 @@ func (e *Editor) Write(ctx context.Context, post change.Post, edits []change.Edi
 	if err != nil {
 		return change.Post{}, err
 	}
-	fields, err := changes(post.Raw, ref, edits)
+	fields, err := changes(post.Raw, ref, edits, e.cards)
 	if err != nil {
 		return change.Post{}, err
 	}
@@ -87,7 +91,7 @@ func (e *Editor) Write(ctx context.Context, post change.Post, edits []change.Edi
 	if err != nil {
 		return change.Post{}, fmt.Errorf("write the %s: %w", ref.Kind, mark(err))
 	}
-	after, err := postFrom(answer, resource, ref)
+	after, err := postFrom(answer, resource, ref, e.cards)
 	if err != nil {
 		return change.Post{}, fmt.Errorf("the site accepted the change, but its answer cannot be used: %w", err)
 	}
@@ -121,7 +125,7 @@ func mark(err error) error {
 	return err
 }
 
-func postFrom(answer []byte, resource string, ref library.Ref) (change.Post, error) {
+func postFrom(answer []byte, resource string, ref library.Ref, cards bool) (change.Post, error) {
 	var wrapped map[string]json.RawMessage
 	var all []json.RawMessage
 	if json.Unmarshal(answer, &wrapped) != nil || json.Unmarshal(wrapped[resource], &all) != nil || len(all) != 1 {
@@ -131,7 +135,7 @@ func postFrom(answer []byte, resource string, ref library.Ref) (change.Post, err
 	if err != nil {
 		return change.Post{}, err
 	}
-	found, _, err := s.editable()
+	found, _, err := s.editable(cards)
 	if err != nil {
 		return change.Post{}, err
 	}
@@ -163,13 +167,17 @@ func parseStored(raw []byte, ref library.Ref) (stored, error) {
 
 // slot is where the alt text of one use is stored: the bytes of Lexical to replace. from and
 // to are equal where there is no alt key yet. The feature image has its own field instead.
+// For an image in a card, card is the string that holds the card, and in says where in it.
 type slot struct {
 	from, to int
 	missing  bool
+	card     *value
+	kind     string
+	in       cardImage
 }
 
 // editable returns the uses whose alt text can be changed, and for each where it is stored.
-func (s stored) editable() (uses, []slot, error) {
+func (s stored) editable(cards bool) (uses, []slot, error) {
 	var found uses
 	var slots []slot
 	add := func(src, alt string, role library.Role, at slot) {
@@ -200,9 +208,38 @@ func (s stored) editable() (uses, []slot, error) {
 			}
 		}
 		// The same nodes as in imagesInLexical; the other cards have no alt text to set.
+		// An image in a card counts only if the page shows it the same way.
+		var shown []library.ImageUse
+		if cards {
+			shown = s.document("").Images
+		}
+		card := func(n *value, kind string) error {
+			held := n.field(kind)
+			if held == nil || !held.isString {
+				return nil
+			}
+			images, err := editableInCard(kind, held.str)
+			if err != nil {
+				return err
+			}
+			for _, in := range images {
+				use := uses{in.use}
+				use.resolve(s.URL)
+				if slices.ContainsFunc(shown, func(u library.ImageUse) bool {
+					return u.URL == use[0].URL && u.Role == use[0].Role && u.Alt == use[0].Alt
+				}) {
+					add(in.use.URL, in.use.Alt, in.use.Role, slot{card: held, kind: kind, in: in})
+				}
+			}
+			return nil
+		}
+		var failed error
 		var walk func(*value)
 		walk = func(n *value) {
 			kind := n.field("type")
+			if cards && kind != nil && (kind.str == "html" || kind.str == "markdown") {
+				failed = errors.Join(failed, card(n, kind.str))
+			}
 			if kind != nil && (kind.str == "image" || kind.str == "gallery") {
 				if kind.str == "image" {
 					image(n)
@@ -216,13 +253,16 @@ func (s stored) editable() (uses, []slot, error) {
 			}
 		}
 		walk(root)
+		if failed != nil {
+			return nil, nil, failed
+		}
 	}
 	found.resolve(s.URL)
 	return found, slots, nil
 }
 
 // changes returns the fields to send for the edits. Every edit must match a use.
-func changes(raw []byte, ref library.Ref, edits []change.Edit) (map[string]any, error) {
+func changes(raw []byte, ref library.Ref, edits []change.Edit, cards bool) (map[string]any, error) {
 	if len(edits) == 0 {
 		return nil, errors.New("nothing to change")
 	}
@@ -230,7 +270,7 @@ func changes(raw []byte, ref library.Ref, edits []change.Edit) (map[string]any, 
 	if err != nil {
 		return nil, err
 	}
-	found, slots, err := s.editable()
+	found, slots, err := s.editable(cards)
 	if err != nil {
 		return nil, err
 	}
@@ -240,6 +280,8 @@ func changes(raw []byte, ref library.Ref, edits []change.Edit) (map[string]any, 
 		text []byte
 	}
 	var patches []patch
+	inCards := map[*value]*cardChange{}
+	kinds := map[*value]string{}
 	used := make([]bool, len(edits))
 	for i, use := range found {
 		var text *string
@@ -256,6 +298,17 @@ func changes(raw []byte, ref library.Ref, edits []change.Edit) (map[string]any, 
 		case text == nil:
 		case use.Role == library.RoleFeature:
 			fields["feature_image_alt"] = *text
+		case slots[i].card != nil:
+			at := slots[i]
+			c := inCards[at.card]
+			if c == nil {
+				c = &cardChange{want: map[int]string{}}
+				inCards[at.card], kinds[at.card] = c, at.kind
+			}
+			in := at.in.spot
+			in.text = in.encode(*text)
+			c.spots = append(c.spots, in)
+			c.want[at.in.n] = *text
 		default:
 			quoted, err := quote(*text)
 			if err != nil {
@@ -269,6 +322,13 @@ func changes(raw []byte, ref library.Ref, edits []change.Edit) (map[string]any, 
 	}
 	if j := slices.Index(used, false); j >= 0 {
 		return nil, fmt.Errorf("%s has no such alt text to change", library.FileName(edits[j].Image))
+	}
+	for held, c := range inCards {
+		token, err := rewriteCard(kinds[held], []byte(s.Lexical[held.from:held.to]), held.str, *c)
+		if err != nil {
+			return nil, err
+		}
+		patches = append(patches, patch{slot{from: held.from, to: held.to}, token})
 	}
 	if len(patches) > 0 {
 		// From the end, so that the earlier positions stay right.

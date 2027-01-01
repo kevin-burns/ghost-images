@@ -86,13 +86,13 @@ func newSite(t *testing.T, resource, post string) *site {
 	return s
 }
 
-func editor(t *testing.T, url string) *Editor {
+func editor(t *testing.T, url string, cards ...bool) *Editor {
 	t.Helper()
 	k, err := ParseKey(adminKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := NewEditor(url, k)
+	e, err := NewEditor(url, k, len(cards) > 0 && cards[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,15 +420,15 @@ func TestChangingNeedsAnAdminKeyAndASafeAddress(t *testing.T) {
 		{"http://blog.example", admin, "https"},
 		{"blog.example", admin, "https://example.com"},
 	} {
-		_, rerr := NewReader(tt.site, tt.key)
-		_, werr := NewEditor(tt.site, tt.key)
+		_, rerr := NewReader(tt.site, tt.key, true)
+		_, werr := NewEditor(tt.site, tt.key, true)
 		for _, err := range []error{rerr, werr} {
 			if err == nil || !strings.Contains(err.Error(), tt.says) || strings.Contains(err.Error(), contentKey) {
 				t.Errorf("%s: %v", tt.site, err)
 			}
 		}
 	}
-	r, err := NewReader("https://blog.example", admin)
+	r, err := NewReader("https://blog.example", admin, true)
 	if err != nil {
 		t.Fatal(err)
 	}
