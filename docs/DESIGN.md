@@ -133,8 +133,9 @@ self-hosted installs (look at ghost-purge-images first).
 
 ## Suggesting alt text
 
-For items 9 and 14. Decided 2027-01-01: the "decorative" mark, where it is kept, and the providers.
-The rest is a proposal.
+For items 9 and 14. Built: the "decorative" mark, suggestions from Ollama and Mistral, and the review
+list. Not built: the other providers, a model that proposes "decorative" or a note, and writing accepted
+texts to the site.
 
 - **A model that sees the image, given the post as context.** The image says what is there; the
   post says what matters and what things are called. Post text alone is not enough: it produces a
@@ -150,16 +151,16 @@ The rest is a proposal.
   the image off the audit's list.
 - **Kept in SQLite**: the decorative marks, and the chosen provider and model. They go in tables that
   a refresh, full or not, never touches. They cannot be read again from Ghost, so deleting the
-  index file loses them, and the README says so. The marks are built; provider and model are not. API keys are never stored:
+  index file loses them, and the README says so. API keys are never stored:
   they come from the environment.
-- **Length**: at most 191 characters for a feature image, which is Ghost's limit.
+- **Length**: at most 191 characters, which is Ghost's limit for a feature image, used for every image.
 - **Nothing is written without approval**: suggestions go to a review list, then `plan` and `apply`.
 - **Providers**: Ollama, local or cloud; Mistral, a European company; OpenAI; OpenRouter; Anthropic;
   Gemini. A local model of a few billion parameters may be too weak, so none is the default. Ollama
   and Mistral come first. Answers must not depend on structured outputs, which Ollama's cloud
   models lack.
-- **Privacy**: before a cloud model is used, say that images and post text, drafts included, leave
-  the computer. Ollama's cloud models count as cloud, even at a local address.
+- **Privacy**: before a cloud model is used, say that images and post text, and drafts if they are
+  included, leave the computer. Drafts are left out unless asked for. Ollama's cloud models count as cloud, even at a local address.
 - **The processed file is sent, not the original** (decided 2027-01-01). Ghost has removed its metadata,
   and up to 2000 pixels wide is enough to describe. This is an exception to the rule in item 1.
 - **Recommended models** (decided 2027-01-01 after a trial on 20 published images): GLM 5.3 Flash, on

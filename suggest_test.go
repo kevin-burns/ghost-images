@@ -138,7 +138,7 @@ func TestSuggestNeedsAModel(t *testing.T) {
 
 func TestSuggestRemembersTheModel(t *testing.T) {
 	b, o := newSuggest(t, "a.png", "b.png", "c.png")
-	contains(t, b.suggest(t, "--model", "ollama/seer", "--limit", "1"), "1 new suggestions from ollama/seer")
+	contains(t, b.suggest(t, "--model", "ollama/seer", "--limit", "1"), "1 new suggestion from ollama/seer")
 	contains(t, b.suggest(t, "--limit", "1"), "from ollama/seer")
 	b.suggest(t, "--model", "ollama/other", "--limit", "1")
 	var got ran
@@ -154,14 +154,18 @@ func TestSuggestLeavesDraftsOut(t *testing.T) {
 	b.ok(t, "refresh", "--full")
 
 	out := b.suggest(t, "--model", "ollama/seer")
-	contains(t, out, "1 new suggestions", "2 places in drafts left out", "--drafts")
+	contains(t, out, "1 new suggestion from", "2 places in drafts left out", "--drafts")
 	var got ran
 	decode(t, b.suggest(t, "--json"), &got)
 	if _, asked := o.seen(); len(asked) != 1 || got.Added != 0 || got.DraftsLeftOut != 2 || got.Failures == nil {
 		t.Errorf("asked %v, got %+v", asked, got)
 	}
 
-	out = b.suggest(t, "--drafts")
+	code, out, errs := b.run(t, "suggest", "--drafts", "--model", "ollama/far")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	contains(t, errs, "Images and the text around them, drafts included, are sent to Ollama's cloud.")
 	contains(t, out, "2 new suggestions")
 	if _, asked := o.seen(); len(asked) != 3 || strings.Contains(out, "left out") {
 		t.Errorf("asked %v:\n%s", asked, out)
@@ -174,7 +178,7 @@ func TestSuggestLimit(t *testing.T) {
 	if _, asked := o.seen(); len(asked) != 2 {
 		t.Errorf("asked %d times", len(asked))
 	}
-	contains(t, b.suggest(t, "--limit", "2"), "1 new suggestions")
+	contains(t, b.suggest(t, "--limit", "2"), "1 new suggestion from")
 }
 
 func TestSuggestionsDecide(t *testing.T) {
@@ -188,7 +192,7 @@ func TestSuggestionsDecide(t *testing.T) {
 
 	contains(t, b.ok(t, "suggestions", "accept", "1"), "1  accepted")
 	contains(t, b.ok(t, "suggestions", "reject", "2"), "2  rejected")
-	contains(t, b.ok(t, "suggestions", "edit", "3", "  A red\nboat  "), "3  accepted", "A red boat", "suggested by you")
+	contains(t, b.ok(t, "suggestions", "edit", "3", "  A\x07 red\n\u202eboat  "), "3  accepted", "A red boat", "suggested by you")
 	got = b.list(t).Suggestions
 	if got[0].State != "accepted" || got[0].By != "ollama/seer" || got[1].State != "rejected" || got[2].State != "accepted" || got[2].Text != "A red boat" || got[2].By != "you" {
 		t.Errorf("got %+v", got)
@@ -249,7 +253,7 @@ func TestSuggestImageTwiceInAPost(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, o := newSuggest(t, images...)
-			contains(t, b.suggest(t, "--model", "ollama/seer"), "1 new suggestions")
+			contains(t, b.suggest(t, "--model", "ollama/seer"), "1 new suggestion from")
 			if _, asked := o.seen(); len(asked) != 1 {
 				t.Errorf("asked %d times", len(asked))
 			}
@@ -306,7 +310,7 @@ func TestSuggestWithoutAUsableAnswer(t *testing.T) {
 					t.Errorf("stderr %q", errs)
 				}
 				if !asJSON {
-					contains(t, out, "No suggestion for "+tt.images[tt.added], "there is no text", fmt.Sprintf("%d new suggestions", tt.added))
+					contains(t, out, "No suggestion for "+tt.images[tt.added], "there is no text", fmt.Sprintf("%d new suggestion", tt.added))
 					if n := strings.Count(out, "No suggestion for"); n != tt.failed {
 						t.Errorf("%d failures printed:\n%s", n, out)
 					}

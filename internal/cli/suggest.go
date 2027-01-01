@@ -91,7 +91,11 @@ func (a App) suggest(ctx context.Context, args []string) error {
 			Source: src, Files: a.Images, Model: model, Store: idx, Now: a.Now,
 			Progress: func(n, of int, p library.Placement) {
 				if !told && model.Where() != "" {
-					_, _ = fmt.Fprintf(a.Stderr, "Images and the text around them are sent to %s.\n", clean(model.Where()))
+					what := "Images and the text around them"
+					if *drafts {
+						what += ", drafts included,"
+					}
+					_, _ = fmt.Fprintf(a.Stderr, "%s are sent to %s.\n", what, clean(model.Where()))
 				}
 				told = true
 				_, _ = fmt.Fprintf(a.Stderr, "%d of %d: %s\n", n, of, clean(library.FileName(p.Use.URL)))
@@ -134,7 +138,11 @@ func (a App) printRun(res suggest.Result, model string, asJSON bool) error {
 	for _, f := range res.Failures {
 		fmt.Fprintf(&b, "No suggestion for %s in %s: %s\n", clean(library.FileName(f.Placement.Use.URL)), title(f.Placement.Document), clean(f.Err.Error()))
 	}
-	fmt.Fprintf(&b, "%d new suggestions from %s. Review them with: ghost-images suggestions\n", len(res.Added), clean(model))
+	added := "1 new suggestion"
+	if len(res.Added) != 1 {
+		added = fmt.Sprintf("%d new suggestions", len(res.Added))
+	}
+	fmt.Fprintf(&b, "%s from %s. Review them with: ghost-images suggestions\n", added, clean(model))
 	if res.Drafts > 0 {
 		fmt.Fprintf(&b, "%s in drafts left out. Add --drafts to include them.\n", places(res.Drafts))
 	}
@@ -157,7 +165,7 @@ func (a App) suggestions(ctx context.Context, args []string) error {
 			if len(got) != 2 {
 				return mistake{errors.New(`suggestions edit needs a number and a text in quotes`)}
 			}
-			got, text = got[:1], strings.Join(strings.Fields(got[1]), " ")
+			got, text = got[:1], strings.Join(strings.Fields(clean(got[1])), " ")
 		default:
 			return mistake{fmt.Errorf("unknown action %q; try accept, reject or edit", action)}
 		}

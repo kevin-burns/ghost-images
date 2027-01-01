@@ -90,7 +90,7 @@ Settings, from the environment:
   GHOST_IMAGES_URL   the address of the site, for example https://blog.example
   GHOST_IMAGES_KEY   a Content API key, an Admin API key or a staff access token;
                      only refresh and suggest need it
-  GHOST_IMAGES_OLLAMA_URL   the address of Ollama, if it is not on this computer
+  GHOST_IMAGES_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
   MISTRAL_API_KEY           the key for models of Mistral
 
 <model> is ollama/<name> or mistral/<name>, and is remembered for this site.

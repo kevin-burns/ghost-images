@@ -19,6 +19,7 @@ below. They only read your site. This list shows what exists today.
 - [x] Audit: duplicates
 - [x] Audit: missing and weak alt text
 - [x] Mark images that are only decoration
+- [x] Suggest alt text with a model, and review the suggestions
 - [x] Audit: social cards
 - [x] Audits: broken and external images
 - [ ] Local web app
@@ -35,7 +36,7 @@ cd ghost-images
 make build
 
 export GHOST_IMAGES_URL=https://blog.example
-export GHOST_IMAGES_KEY=...        # only refresh needs the key
+export GHOST_IMAGES_KEY=...        # needed by refresh and suggest
 
 ./ghost-images refresh
 ./ghost-images images
@@ -66,6 +67,8 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `audit broken-images` | asks for every image and lists those that do not load |
 | `audit external-images` | lists images that are on someone else's server |
 | `audit duplicates` | lists images that were uploaded more than once |
+| `suggest` | asks a model for alt text where the audit found it missing or weak |
+| `suggestions` | lists the suggested alt texts; `accept`, `reject` and `edit` record your review |
 
 Add `--json` to any of them for scripts. The exit code is 0 for success, 1 if the command failed
 and 2 if the command line was wrong.
@@ -125,6 +128,17 @@ How keys are handled:
 If the number of posts read does not match the number Ghost reports, the read fails instead of
 giving you a list with gaps.
 
+## Settings
+
+Settings are read from the environment.
+
+| variable | what it is |
+|---|---|
+| `GHOST_IMAGES_URL` | the address of your site |
+| `GHOST_IMAGES_KEY` | a Content API key, an Admin API key or a staff access token; needed by `refresh` and `suggest` |
+| `GHOST_IMAGES_OLLAMA_URL` | the address of Ollama; `http://127.0.0.1:11434` if not set |
+| `MISTRAL_API_KEY` | the key for Mistral models; never stored |
+
 ## Search
 
 `search harbour boats` lists the images that have both words, in any mix of file name, alt text and
@@ -156,6 +170,73 @@ a file name or says nothing, that is still reported, because a screen reader wou
 
 Finding problems is not a failure: the exit code is still 0, and
 scripts can count `findings` in the `--json` output.
+
+## Suggesting alt text
+
+`suggest` asks a model for an alt text in each place that `audit alt-text` reports. It works from
+the index, so run `refresh` first. It also reads those posts from your site again, so it needs
+`GHOST_IMAGES_KEY`.
+
+```sh
+ollama pull glm-5.3-flash:cloud
+./ghost-images suggest --model ollama/glm-5.3-flash:cloud --limit 5
+./ghost-images suggestions
+```
+
+Nothing is changed on your site. Suggestions are kept in the local index. A model can be wrong, so
+read each suggestion and compare it with the image before you accept it.
+
+### Choosing a model
+
+There is no default. Give one as `--model provider/name`. It is remembered for the site, so later
+runs can leave `--model` out. The providers that work now are `ollama`, for local and cloud models,
+and `mistral`. An Ollama model must already be on your Ollama server, and must be able to look at
+images.
+
+| model | where it runs |
+|---|---|
+| `ollama/glm-5.3-flash:cloud` | recommended; Ollama's cloud |
+| `mistral/zai-glm-5-3-flash` | recommended; Mistral |
+| `ollama/gemma4:12b-mlx` | recommended to keep everything on your own computer; an MLX build, for Macs |
+
+### What is sent, and to whom
+
+The model gets, for each place:
+
+- the image file that the post uses, which for an upload is usually Ghost's processed copy, not
+  your original;
+- the post title, whether it is the feature image or in the text, and the caption;
+- for an image in the text, the nearest heading above it and the passages just before and after it;
+- for a feature image, the first passage of the post.
+
+It goes to the model you chose: Mistral, Ollama's cloud, or your Ollama server. An Ollama cloud
+model sends it off your computer, even though you reach it through a local address. The same is
+true of an Ollama server on another machine. In these cases `suggest` names the receiver before the
+first question, and does not wait for you to confirm.
+
+Posts and pages that are not published, such as drafts, are left out unless you add `--drafts`.
+With it, their images and text are sent too.
+
+### Runs
+
+`--limit <n>` asks about at most `n` places. A place that has a suggestion is not asked again,
+whether the suggestion is open, accepted or rejected. A place that got none is tried again on the
+next run. If a post has changed since the last refresh so that its image or alt text no longer
+matches, run `refresh` first. A run stops after three failures in a row.
+
+### Reviewing
+
+```sh
+./ghost-images suggestions                          # list them, each with a number
+./ghost-images suggestions accept 1 2
+./ghost-images suggestions reject 3
+./ghost-images suggestions edit 4 "your own text"   # accepts your text instead
+```
+
+An accepted suggestion is only recorded as accepted. Your own text passes the same checks as a
+model's: at most 191 characters, which is Ghost's limit for a feature image, not a copy of the
+caption, and not a file name or a word that says nothing. The list shows only places that the audit
+still reports, so one that you have since fixed on the site drops out after a `refresh`.
 
 ## The social card audit
 
@@ -209,12 +290,13 @@ downloads only those of equal size. Nothing is changed or deleted.
 
 ## The local index
 
-What was read is kept in one SQLite file on your computer. None of it is sent anywhere.
+What was read is kept in one SQLite file on your computer. The file is not sent anywhere;
+[`suggest`](#suggesting-alt-text) sends images and post text to the model you choose.
 The file holds the titles of your drafts, so on macOS and Linux it is created readable only by you.
 Each site has its own file, in `~/.local/share/ghost-images` (or under `XDG_DATA_HOME` if you set
-it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Your decorative marks are kept there too, and
-no refresh removes them. Deleting the file loses them; everything else in it can be read again from
-Ghost.
+it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Your decorative marks, the suggestions with
+your review of them, and the chosen model are kept there too, and no refresh removes them. Deleting
+the file loses them; everything else in it can be read again from Ghost.
 
 A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
 changed, and removes the ones that are gone. If anything fails on the way, the index stays as it
