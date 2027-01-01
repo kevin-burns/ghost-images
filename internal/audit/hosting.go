@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/url"
 	"strings"
-	"sync"
 
 	"github.com/kevin-burns/ghost-images/internal/library"
 )
@@ -130,51 +129,23 @@ type BrokenReport struct {
 	Broken, Unknown []ImageFinding
 }
 
-const (
-	checksAtOnce  = 6
-	maxNoAnswers  = 3
-	serverSkipped = "not tried, because the server did not answer for other images"
-)
-
 // Broken asks for every image once and reports those that do not load.
 func Broken(ctx context.Context, c Checker, uses []library.Placement) (BrokenReport, error) {
 	images := byImage(uses)
 	states := make([]State, len(images))
-	var (
-		mu        sync.Mutex
-		noAnswers = map[string]int{}
-		wg        sync.WaitGroup
-	)
-	next := make(chan int)
-	for range checksAtOnce {
-		wg.Go(func() {
-			for i := range next {
-				server := host(images[i].URL)
-				mu.Lock()
-				skip := noAnswers[server] >= maxNoAnswers
-				mu.Unlock()
-				if skip {
-					states[i], images[i].Detail = NoAnswer, serverSkipped
-					continue
-				}
-				states[i], images[i].Detail = c.Check(ctx, images[i].URL)
-				if states[i] == NoAnswer {
-					mu.Lock()
-					noAnswers[server]++
-					mu.Unlock()
-				}
-			}
-		})
-	}
-	for i := range images {
-		if ctx.Err() != nil {
-			break
+	var asked servers
+	err := inParallel(ctx, len(images), func(i int) {
+		address := images[i].URL
+		if asked.dead(address) {
+			states[i], images[i].Detail = NoAnswer, notTried
+			return
 		}
-		next <- i
-	}
-	close(next)
-	wg.Wait()
-	if err := ctx.Err(); err != nil {
+		states[i], images[i].Detail = c.Check(ctx, address)
+		if states[i] == NoAnswer {
+			asked.gaveNoAnswer(address)
+		}
+	})
+	if err != nil {
 		return BrokenReport{}, err // what was cut short would look like a finding
 	}
 

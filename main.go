@@ -32,6 +32,7 @@ func main() {
 
 // run connects the adapters. It is the only place that knows them all.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	web := webcheck.New()
 	return cli.App{
 		Connect: func() (library.Source, error) {
 			text := getenv("GHOST_IMAGES_KEY")
@@ -66,7 +67,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		},
 		Upload:  ghost.UploadURL,
 		Storage: ghost.StorageOf,
-		Checker: webcheck.New(),
+		Checker: web,
+		Files:   web,
 		Now:     time.Now,
 		Stdout:  stdout,
 		Stderr:  stderr,

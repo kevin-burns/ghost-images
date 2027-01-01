@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kevin-burns/ghost-images/internal/library"
 	_ "modernc.org/sqlite" // the "sqlite" driver, without cgo
@@ -57,6 +58,9 @@ CREATE INDEX uses_by_image ON uses (image);
 `, `
 -- Empty until it is known. Equal to url if the site keeps no other file.
 ALTER TABLE images ADD COLUMN original TEXT NOT NULL DEFAULT '';
+`, `
+-- One row for each image, with the same rowid, made from the other tables by fillWords.
+CREATE VIRTUAL TABLE words USING fts5 (name, alt, caption, tokenize = 'unicode61 remove_diacritics 2');
 `}
 
 // Index is an open index file.
@@ -136,6 +140,9 @@ func (x *Index) prepare(ctx context.Context) error {
 				return err
 			}
 		}
+		if err := fillWords(ctx, tx); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migrations)))
 		return err
 	})
@@ -153,8 +160,16 @@ func (x *Index) inTx(ctx context.Context, do func(*sql.Tx) error) error {
 }
 
 // each runs a query and calls scan for every row.
-func (x *Index) each(ctx context.Context, scan func(*sql.Rows) error, query string, args ...any) (err error) {
-	rows, err := x.db.QueryContext(ctx, query, args...)
+func (x *Index) each(ctx context.Context, scan func(*sql.Rows) error, query string, args ...any) error {
+	return each(ctx, x.db, scan, query, args...)
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func each(ctx context.Context, q querier, scan func(*sql.Rows) error, query string, args ...any) (err error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -212,6 +227,9 @@ func (x *Index) Apply(ctx context.Context, u library.Update) error {
 				return fmt.Errorf("%s %s: %w", d.Kind, d.ID, err)
 			}
 		}
+		if err := fillWords(ctx, tx); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO refresh VALUES (1, ?, ?, ?)`, u.Site, u.SeesEverything, stamp(u.At))
 		return err
 	})
@@ -262,6 +280,63 @@ func put(ctx context.Context, tx *sql.Tx, d library.Document) error {
 		}
 	}
 	return nil
+}
+
+// fillWords makes the search table again from the images and their uses. Even for thousands of
+// images that is quick, and it cannot drift from them.
+func fillWords(ctx context.Context, tx *sql.Tx) error {
+	type row struct {
+		id                 int64
+		url, alts, caption string
+	}
+	var all []row
+	err := each(ctx, tx, func(r *sql.Rows) error {
+		var w row
+		err := r.Scan(&w.id, &w.url, &w.alts, &w.caption)
+		all = append(all, w)
+		return err
+	}, `SELECT i.id, i.url, coalesce(group_concat(u.alt, char(10)), ''), coalesce(group_concat(u.caption, char(10)), '')
+		FROM images i LEFT JOIN uses u ON u.image = i.id GROUP BY i.id`)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM words`); err != nil {
+		return err
+	}
+	for _, w := range all {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO words (rowid, name, alt, caption) VALUES (?, ?, ?, ?)`,
+			w.id, library.FileName(w.url), w.alts, w.caption); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Search lists the images that have every one of the words in their file name, alt texts and
+// captions together, best match first. A word also finds longer words that start with it.
+func (x *Index) Search(ctx context.Context, words string) ([]library.Image, error) {
+	var terms []string
+	for _, w := range strings.Fields(words) {
+		if strings.ContainsFunc(w, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
+			// In quotes nothing has a special meaning.
+			terms = append(terms, `"`+strings.ReplaceAll(w, `"`, " ")+`"*`)
+		}
+	}
+	if len(terms) == 0 {
+		return nil, nil
+	}
+	var out []library.Image
+	err := x.each(ctx, func(r *sql.Rows) error {
+		var i library.Image
+		err := r.Scan(&i.URL, &i.Original, &i.Uses)
+		out = append(out, i)
+		return err
+	}, `SELECT i.url, i.original, (SELECT count(*) FROM uses u WHERE u.image = i.id)
+		FROM words JOIN images i ON i.id = words.rowid WHERE words MATCH ? ORDER BY words.rank, i.url`, strings.Join(terms, " "))
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	return out, nil
 }
 
 // Coverage says how much of the site the index knows. Show it next to any count of uses.

@@ -26,6 +26,7 @@ type Index interface {
 	Coverage(context.Context) (library.Coverage, error)
 	WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error)
 	AllUses(context.Context) ([]library.Placement, error)
+	Search(ctx context.Context, words string) ([]library.Image, error)
 	Documents(context.Context) ([]library.Document, error)
 	Close() error
 }
@@ -45,9 +46,11 @@ type App struct {
 	Storage func(imageURL string) string
 	// Checker finds out whether an image loads.
 	Checker audit.Checker
-	Now     func() time.Time
-	Stdout  io.Writer
-	Stderr  io.Writer
+	// Files reads image files.
+	Files  audit.Files
+	Now    func() time.Time
+	Stdout io.Writer
+	Stderr io.Writer
 }
 
 const usage = `ghost-images builds a local library of the images on a Ghost site.
@@ -56,10 +59,12 @@ Usage:
   ghost-images refresh [--full] [--json]       read the site and update the local index
   ghost-images images [--unused] [--json]      list the images and how often each is used
   ghost-images where-used <image> [--json]     list the posts and pages that use an image
+  ghost-images search <words> [--json]         find images by file name, alt text and caption
   ghost-images audit alt-text [--json]         list images with missing or weak alt text
   ghost-images audit social-cards [--json]     list posts whose shared link lacks its own image
   ghost-images audit broken-images [--json]    ask for every image and list those that do not load
   ghost-images audit external-images [--json]  list images that are on someone else's server
+  ghost-images audit duplicates [--json]       list images that were uploaded more than once
   ghost-images version
 
 <image> is an address, or a file name such as harbour.jpg.
@@ -99,6 +104,8 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 		return a.images(ctx, rest)
 	case "where-used":
 		return a.whereUsed(ctx, rest)
+	case "search":
+		return a.search(ctx, rest)
 	case "audit":
 		return a.audit(ctx, rest)
 	case "version", "--version":
@@ -115,20 +122,10 @@ func (a App) print(s string) error {
 	return err
 }
 
-// parse reads flags before and after the arguments, and returns exactly want arguments. If
-// help was asked for it prints it and returns done.
+// parse returns exactly want arguments. Otherwise it is like parseAny.
 func (a App) parse(flags *flag.FlagSet, args []string, want ...string) (got []string, done bool, err error) {
-	flags.SetOutput(io.Discard)
-	for {
-		if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
-			return nil, true, a.print(usage)
-		} else if err != nil {
-			return nil, false, mistake{err}
-		}
-		if flags.NArg() == 0 {
-			break
-		}
-		got, args = append(got, flags.Arg(0)), flags.Args()[1:]
+	if got, done, err = a.parseAny(flags, args); done || err != nil {
+		return nil, done, err
 	}
 	if len(got) > len(want) {
 		return nil, false, mistake{fmt.Errorf("unexpected argument %q", got[len(want)])}
@@ -137,6 +134,23 @@ func (a App) parse(flags *flag.FlagSet, args []string, want ...string) (got []st
 		return nil, false, mistake{fmt.Errorf("%s needs %s", flags.Name(), want[len(got)])}
 	}
 	return got, false, nil
+}
+
+// parseAny reads flags before and after the arguments. If help was asked for it prints it and
+// returns done.
+func (a App) parseAny(flags *flag.FlagSet, args []string) (got []string, done bool, err error) {
+	flags.SetOutput(io.Discard)
+	for {
+		if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+			return nil, true, a.print(usage)
+		} else if err != nil {
+			return nil, false, mistake{err}
+		}
+		if flags.NArg() == 0 {
+			return got, false, nil
+		}
+		got, args = append(got, flags.Arg(0)), flags.Args()[1:]
+	}
 }
 
 func (a App) refresh(ctx context.Context, args []string) (err error) {
@@ -287,21 +301,8 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(&b, "%s\n", clean(i.URL))
-			if i.Original != "" && i.Original != i.URL {
-				fmt.Fprintf(&b, "original: %s\n", clean(i.Original))
-			}
-			w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-			for _, p := range places {
-				d, u := p.Document, p.Use
-				uses = append(uses, toUseJSON(p))
-				_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", title(d), roleName(u.Role), altText(u))
-			}
-			_ = w.Flush() // writing to a strings.Builder does not fail
-			if len(places) == 0 {
-				b.WriteString("  no post or page uses it\n")
-			}
-			b.WriteString("\n")
+			writeUses(&b, i, places)
+			uses = append(uses, toUsesJSON(places)...)
 		}
 		if *asJSON {
 			return a.json(struct {
@@ -313,7 +314,61 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 	})
 }
 
-const audits = "alt-text, social-cards, broken-images or external-images"
+// writeUses prints an image and every place that uses it.
+func writeUses(b *strings.Builder, i library.Image, places []library.Placement) {
+	fmt.Fprintf(b, "%s\n", clean(i.URL))
+	if i.Original != "" && i.Original != i.URL {
+		fmt.Fprintf(b, "original: %s\n", clean(i.Original))
+	}
+	w := tabwriter.NewWriter(b, 0, 0, 2, ' ', 0)
+	for _, p := range places {
+		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", title(p.Document), roleName(p.Use.Role), altText(p.Use))
+	}
+	_ = w.Flush() // writing to a strings.Builder does not fail
+	if len(places) == 0 {
+		b.WriteString("  no post or page uses it\n")
+	}
+	b.WriteString("\n")
+}
+
+func (a App) search(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("search", flag.ContinueOnError)
+	asJSON := flags.Bool("json", false, "")
+	got, done, err := a.parseAny(flags, args)
+	if done || err != nil {
+		return err
+	}
+	words := strings.Join(got, " ")
+	if !strings.ContainsFunc(words, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
+		return mistake{errors.New("search needs a word to look for")}
+	}
+	return a.ask(ctx, func(idx Index, cov library.Coverage) error {
+		found, err := idx.Search(ctx, words)
+		if err != nil {
+			return err
+		}
+		images := []foundJSON{}
+		var b strings.Builder
+		for _, i := range found {
+			places, err := idx.WhereUsed(ctx, i.URL)
+			if err != nil {
+				return err
+			}
+			writeUses(&b, i, places)
+			images = append(images, foundJSON{i.URL, toImageJSON(i).Original, toUsesJSON(places)})
+		}
+		if *asJSON {
+			return a.json(struct {
+				Coverage coverageJSON `json:"coverage"`
+				Images   []foundJSON  `json:"images"`
+			}{toJSON(cov), images})
+		}
+		fmt.Fprintf(&b, "%s found. %s", countImages(len(found)), describe(cov))
+		return a.print(b.String())
+	})
+}
+
+const audits = "alt-text, social-cards, broken-images, external-images or duplicates"
 
 func (a App) audit(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("audit", flag.ContinueOnError)
@@ -331,6 +386,8 @@ func (a App) audit(ctx context.Context, args []string) error {
 		check = a.auditBroken
 	case "external-images":
 		check = a.auditExternal
+	case "duplicates":
+		check = a.auditDuplicates
 	default:
 		return mistake{fmt.Errorf("cannot audit %q; try %s", got[0], audits)}
 	}
@@ -456,6 +513,63 @@ func (a App) auditExternal(ctx context.Context, idx Index, cov library.Coverage,
 	writeImages(&b, report.Images)
 	fmt.Fprintf(&b, "On another server: %d of %d images.\n%s", len(report.Images), report.Checked, describe(cov))
 	return a.print(b.String())
+}
+
+func (a App) auditDuplicates(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
+	images, err := idx.Images(ctx)
+	if err != nil {
+		return err
+	}
+	uses, err := idx.AllUses(ctx)
+	if err != nil {
+		return err
+	}
+	report, err := audit.Duplicates(ctx, a.Files, images, uses)
+	if err != nil {
+		return fmt.Errorf("compare the images: %w", err)
+	}
+	if asJSON {
+		return a.json(struct {
+			Coverage coverageJSON       `json:"coverage"`
+			Checked  int                `json:"checked"`
+			SameFile [][]imageJSON      `json:"same_file"`
+			SameName [][]imageJSON      `json:"same_name"`
+			Unknown  []imageFindingJSON `json:"unknown"`
+		}{toJSON(cov), report.Checked, toGroupsJSON(report.SameFile), toGroupsJSON(report.SameName), toImageFindingsJSON(report.Unknown)})
+	}
+	var b strings.Builder
+	if len(report.SameFile) > 0 {
+		b.WriteString("Same file, uploaded more than once:\n\n")
+		writeGroups(&b, report.SameFile)
+	}
+	if len(report.SameName) > 0 {
+		b.WriteString("Same name, but not the same file as far as is known. Compare them yourself:\n\n")
+		writeGroups(&b, report.SameName)
+	}
+	if len(report.Unknown) > 0 {
+		b.WriteString("Could not be read, so only the names were compared:\n\n")
+		writeImages(&b, report.Unknown)
+	}
+	fmt.Fprintf(&b, "Compared %s: %d groups of the same file, %d of the same name only.\n%s",
+		countImages(report.Checked), len(report.SameFile), len(report.SameName), describe(cov))
+	return a.print(b.String())
+}
+
+// writeGroups prints each image with the number of times it is used.
+func writeGroups(b *strings.Builder, groups [][]library.Image) {
+	for _, g := range groups {
+		for _, i := range g {
+			fmt.Fprintf(b, "%5d  %s\n", i.Uses, clean(i.URL))
+		}
+		b.WriteString("\n")
+	}
+}
+
+func countImages(n int) string {
+	if n == 1 {
+		return "1 image"
+	}
+	return fmt.Sprintf("%d images", n)
 }
 
 // writeImages prints each image with the reason it is listed and the places that use it.
@@ -594,6 +708,25 @@ func toImageJSON(i library.Image) imageJSON {
 	return j
 }
 
+func toGroupsJSON(groups [][]library.Image) [][]imageJSON {
+	out := [][]imageJSON{}
+	for _, g := range groups {
+		var images []imageJSON
+		for _, i := range g {
+			images = append(images, toImageJSON(i))
+		}
+		out = append(out, images)
+	}
+	return out
+}
+
+// foundJSON is an image with its uses. Original is as in imageJSON.
+type foundJSON struct {
+	Image    string    `json:"image"`
+	Original *string   `json:"original"`
+	Uses     []useJSON `json:"uses"`
+}
+
 type documentJSON struct {
 	ID        string    `json:"id"`
 	Kind      string    `json:"kind"`
@@ -619,6 +752,14 @@ func toUseJSON(p library.Placement) useJSON {
 	}
 }
 
+func toUsesJSON(places []library.Placement) []useJSON {
+	out := []useJSON{}
+	for _, p := range places {
+		out = append(out, toUseJSON(p))
+	}
+	return out
+}
+
 func toDocumentJSON(d library.Document) documentJSON {
 	return documentJSON{d.ID, string(d.Kind), d.Title, d.URL, d.Status, d.UpdatedAt}
 }
@@ -639,11 +780,7 @@ type imageFindingJSON struct {
 func toImageFindingsJSON(images []audit.ImageFinding) []imageFindingJSON {
 	out := []imageFindingJSON{}
 	for _, i := range images {
-		j := imageFindingJSON{Image: i.URL, Detail: i.Detail}
-		for _, p := range i.Uses {
-			j.Uses = append(j.Uses, toUseJSON(p))
-		}
-		out = append(out, j)
+		out = append(out, imageFindingJSON{i.URL, i.Detail, toUsesJSON(i.Uses)})
 	}
 	return out
 }

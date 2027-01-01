@@ -15,7 +15,8 @@ below. They only read your site. This list shows what exists today.
 - [x] Read all posts and pages from a site, including feature images and social card images
 - [x] Local index: every image, where it is used, and refreshes that fetch only what changed
 - [x] Commands to build the index, list images and find where one is used
-- [ ] Search and duplicates
+- [x] Search by file name, alt text and caption
+- [x] Audit: duplicates
 - [x] Audit: missing and weak alt text
 - [x] Audit: social cards
 - [x] Audits: broken and external images
@@ -57,10 +58,12 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `refresh` | reads the site and updates the local index; `--full` reads every post again |
 | `images` | lists the images and how often each is used; `--unused` lists those in no post or page |
 | `where-used <image>` | lists the posts and pages that use an image |
+| `search <words>` | finds images by file name, alt text and caption |
 | `audit alt-text` | lists images with missing or weak alt text, grouped by post |
 | `audit social-cards` | lists posts that have no image of their own when shared, or two that do not match |
 | `audit broken-images` | asks for every image and lists those that do not load |
 | `audit external-images` | lists images that are on someone else's server |
+| `audit duplicates` | lists images that were uploaded more than once |
 
 Add `--json` to any of them for scripts. The exit code is 0 for success, 1 if the command failed
 and 2 if the command line was wrong.
@@ -120,6 +123,15 @@ How keys are handled:
 If the number of posts read does not match the number Ghost reports, the read fails instead of
 giving you a list with gaps.
 
+## Search
+
+`search harbour boats` lists the images that have both words, in any mix of file name, alt text and
+caption, with every place that uses them. A word also finds longer words that start with it, so
+`boat` finds `boats`. Capitals and accents do not matter. It works from the local index.
+
+It searches what is written about an image, not what the image shows. An image with a name such as
+`IMG_4032.jpg` and no alt text or caption cannot be found by its subject.
+
 ## The alt-text audit
 
 `audit alt-text` checks every place where you can set an alt text: feature images and the images
@@ -173,6 +185,21 @@ links to the file on Unsplash's server.
 
 Ghost(Pro) keeps uploads on a server of its own, which many blogs share. So the place that holds
 most of your uploads is counted as yours, and uploads of another blog on that server are listed.
+
+## Duplicates
+
+`audit duplicates` reports two kinds:
+
+- **Same file:** the originals are identical, byte for byte. This is one picture uploaded twice.
+- **Same name:** two different files that share a name, such as `boats.jpg` from two months. This is
+  only a hint, so compare them yourself. Ghost adds `-1` to a name that is taken, so `boats-1.jpg`
+  counts as the same name when there is a `boats.jpg`. Names such as `image.png` are ignored.
+
+A picture that was resized or saved again is a different file, and is found only if it kept its
+name. Images used only in link previews are left out.
+
+It asks your site, and any other server that holds your images, for the size of each file, and
+downloads only those of equal size. Nothing is changed or deleted.
 
 ## The local index
 

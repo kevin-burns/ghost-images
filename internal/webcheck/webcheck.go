@@ -1,5 +1,5 @@
-// Package webcheck finds out whether an image on any web server still loads. It knows nothing
-// about Ghost and never holds a key.
+// Package webcheck asks any web server about an image: whether it still loads, how large it is
+// and what is in it. It knows nothing about Ghost and never holds a key.
 package webcheck
 
 import (
@@ -22,7 +22,7 @@ const (
 
 var errRedirects = errors.New("too many redirects")
 
-// Checker implements audit.Checker.
+// Checker implements audit.Checker and audit.Files.
 type Checker struct{ http *http.Client }
 
 // New returns a Checker that follows redirects, as a browser does.
@@ -42,15 +42,17 @@ func (c *Checker) Check(ctx context.Context, imageURL string) (audit.State, stri
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return audit.Gone, "not a web address"
 	}
-	state, detail := c.ask(ctx, http.MethodHead, imageURL)
+	state, detail := c.ask(ctx, http.MethodHead, imageURL, timeout, nil)
 	if state == audit.Loads || state == audit.NoSuchServer {
 		return state, detail
 	}
-	return c.ask(ctx, http.MethodGet, imageURL)
+	return c.ask(ctx, http.MethodGet, imageURL, timeout, nil)
 }
 
-func (c *Checker) ask(ctx context.Context, method, imageURL string) (audit.State, string) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+// ask makes one request. If the image loads and use is set, use gets the answer, and an error
+// from it means that the answer broke off.
+func (c *Checker) ask(ctx context.Context, method, imageURL string, limit time.Duration, use func(*http.Response) error) (audit.State, string) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, imageURL, nil)
 	if err != nil {
@@ -61,7 +63,7 @@ func (c *Checker) ask(ctx context.Context, method, imageURL string) (audit.State
 	if err != nil {
 		return failure(err)
 	}
-	defer func() { _ = res.Body.Close() }() // the headers are enough
+	defer func() { _ = res.Body.Close() }()
 	switch code := res.StatusCode; {
 	case code == http.StatusNotFound, code == http.StatusGone:
 		return audit.Gone, fmt.Sprintf("the server answered %d", code)
@@ -69,6 +71,11 @@ func (c *Checker) ask(ctx context.Context, method, imageURL string) (audit.State
 		return audit.Unclear, fmt.Sprintf("the server answered %d", code)
 	case strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html"):
 		return audit.Gone, "the address gives a web page, not an image"
+	}
+	if use != nil {
+		if err := use(res); err != nil {
+			return failure(err)
+		}
 	}
 	return audit.Loads, ""
 }
