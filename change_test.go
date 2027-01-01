@@ -99,6 +99,9 @@ func (b *blog) serveOne(w http.ResponseWriter, r *http.Request, resource string,
 			}
 		}
 		b.saved++
+		if b.quick {
+			b.saved = 0
+		}
 		doc["updated_at"] = time.Date(2026, 10, 13, 0, b.saved, 0, 0, time.UTC).Format("2006-01-02T15:04:05.000Z")
 		items[n] = stored(doc)
 	}
@@ -242,6 +245,18 @@ func TestPlanChangesNothing(t *testing.T) {
 	if len(got.Posts) != 1 || len(got.Posts[0].Edits) != 1 || got.Posts[0].Edits[0].New != text || got.LeftOut == nil {
 		t.Errorf("got %+v", got)
 	}
+}
+
+// Ghost keeps whole seconds, so the time cannot show that a post was written twice in one.
+func TestTwoWritesInOneSecond(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string {
+		return []string{stored(b.article(1, "published", b.pictureNode("a.png")))}
+	})
+	b.accept(t)
+	b.quick = true
+	b.wrote(t, "apply", "--yes")
+	b.wrote(t, "undo", "1", "--yes")
+	contains(t, b.ok(t, "suggestions"), "1 open")
 }
 
 func TestApplyThenUndo(t *testing.T) {

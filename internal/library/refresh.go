@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"slices"
 	"sync"
 	"time"
 )
@@ -75,11 +76,13 @@ type Result struct {
 
 // Refresh brings the index up to date with the site. It reads only documents whose time of
 // change differs from the index, unless full is set or the index was made with a key that sees
-// more or less. If a document cannot be read the index is left as it was.
+// more or less. If a document cannot be read the index is left as it was. It always reads the
+// written documents: a site can keep its times in whole seconds, and then a second change in the
+// same second does not show.
 //
 // It then looks up the original file of each image that has none recorded, or of every image
 // if full is set. One that cannot be checked stays unknown until the next refresh.
-func Refresh(ctx context.Context, src Source, idx Index, full bool, now time.Time) (Result, error) {
+func Refresh(ctx context.Context, src Source, idx Index, full bool, now time.Time, written ...Ref) (Result, error) {
 	var res Result
 	old, err := idx.State(ctx)
 	if err != nil {
@@ -104,7 +107,7 @@ func Refresh(ctx context.Context, src Source, idx Index, full bool, now time.Tim
 		switch {
 		case !known:
 			res.Added++
-		case full || !at.Equal(s.UpdatedAt):
+		case full || !at.Equal(s.UpdatedAt) || slices.Contains(written, s.Ref):
 			res.Updated++
 		default:
 			res.Unchanged++

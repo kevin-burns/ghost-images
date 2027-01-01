@@ -27,6 +27,7 @@ Ghost's own Content and Admin APIs.
 | Ghost's own collision check does not cover every field: with an old `updated_at`, a `lexical` change gets 409, but `feature_image_alt` and `custom_excerpt` changes are accepted | same | verified live 2027-01-01; other fields not tested |
 | `updated_at` moves on every PUT to a post that has a body, even when the value is the same. On a draft created without a body it did not move, although the new alt text was stored | same | verified live 2027-01-01; cause unknown |
 | In the alt text of a Markdown image, Ghost drops characters written as an escape or an entity | markdown-it 14.4 in kg-markdown-html-renderer 7.2, and a throwaway draft on Ghost | verified 2027-01-01 |
+| `updated_at` is in whole seconds, so two changes within one second have the same time | 49 of 49 posts and pages, and a draft written three times in one second | verified live 2027-01-01 |
 | `limit=all` returns at most 100 posts, so the crawl must page | the Admin API answered with `limit: 100` | verified live 2027-01-01 |
 | Header, signup, product, call-to-action, audio and video cards have no alt text an author can set; Ghost writes a fixed one or none | card source, TryGhost/Koenig `kg-default-nodes` | read 2027-01-01 |
 | `html` and `lexical` give the same images with the same alt text | 48 posts and pages on one site, which use image, gallery, HTML and Markdown cards | verified live 2027-01-01; other cards covered by unit tests only |

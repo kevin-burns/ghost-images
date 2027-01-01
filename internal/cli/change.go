@@ -231,7 +231,11 @@ func (a App) write(ctx context.Context, idx Index, src library.Source, writer ch
 	if len(res.Written) == 0 && len(res.Unknown) == 0 {
 		return err
 	}
-	_, refreshErr := library.Refresh(ctx, src, idx, false, a.Now())
+	var written []library.Ref
+	for _, w := range slices.Concat(res.Written, res.Unknown) {
+		written = append(written, w.Document.Ref())
+	}
+	_, refreshErr := library.Refresh(ctx, src, idx, false, a.Now(), written...)
 	switch {
 	case refreshErr == nil:
 		return err

@@ -48,6 +48,8 @@ type blog struct {
 	write, stdin string
 	// saved counts the changes, which each move updated_at.
 	saved int
+	// quick makes all changes in the same second.
+	quick bool
 	// failPut is the id of a post that the site cannot save. With lost set it cannot be read
 	// afterwards either. noList makes the lists fail once something has been saved.
 	failPut      string
