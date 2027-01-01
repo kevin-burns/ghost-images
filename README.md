@@ -9,7 +9,8 @@ the list by reading your posts and pages through Ghost's own APIs, so it is mean
 and self-hosted sites alike.
 
 **Status: in development, no release yet.** You can build it from source and use the commands
-below. They only read your site. This list shows what exists today.
+below. Only `apply` and `undo` can change your site, and only if you
+[allow it](#changing-your-site). This list shows what exists today.
 
 - [x] Find the images in a post, from its HTML or from the editor's own format (Lexical)
 - [x] Read all posts and pages from a site, including feature images and social card images
@@ -22,8 +23,9 @@ below. They only read your site. This list shows what exists today.
 - [x] Suggest alt text with a model, and review the suggestions
 - [x] Audit: social cards
 - [x] Audits: broken and external images
+- [x] Write accepted alt texts to your site, and take a write back
 - [ ] Local web app
-- [ ] Changes to a site: fill alt text, replace an image
+- [ ] Replace an image
 
 ## Try it
 
@@ -36,7 +38,7 @@ cd ghost-images
 make build
 
 export GHOST_IMAGES_URL=https://blog.example
-export GHOST_IMAGES_KEY=...        # needed by refresh and suggest
+export GHOST_IMAGES_KEY=...        # needed by refresh, suggest, plan, apply and undo
 
 ./ghost-images refresh
 ./ghost-images images
@@ -69,8 +71,12 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `audit duplicates` | lists images that were uploaded more than once |
 | `suggest` | asks a model for alt text where the audit found it missing or weak |
 | `suggestions` | lists the suggested alt texts; `accept`, `reject` and `edit` record your review |
+| `plan` | shows what `apply` would change |
+| `apply` | writes the accepted alt texts to your site |
+| `undo <n>` | takes back one write |
+| `history` | lists the writes; `history copy <n>` prints a post as it was before a write |
 
-Add `--json` to any of them for scripts. The exit code is 0 for success, 1 if the command failed
+Add `--json` to any of them for scripts. `history copy` always prints JSON. The exit code is 0 for success, 1 if the command failed
 and 2 if the command line was wrong.
 
 ## What counts as an image
@@ -135,7 +141,8 @@ Settings are read from the environment.
 | variable | what it is |
 |---|---|
 | `GHOST_IMAGES_URL` | the address of your site |
-| `GHOST_IMAGES_KEY` | a Content API key, an Admin API key or a staff access token; needed by `refresh` and `suggest` |
+| `GHOST_IMAGES_KEY` | a Content API key, an Admin API key or a staff access token; needed by `refresh`, `suggest`, `plan`, `apply` and `undo`. The last three cannot use a Content API key |
+| `GHOST_IMAGES_WRITE` | must be `1` for `apply` and `undo` to change your site |
 | `GHOST_IMAGES_OLLAMA_URL` | the address of Ollama; `http://127.0.0.1:11434` if not set |
 | `MISTRAL_API_KEY` | the key for Mistral models; never stored |
 
@@ -183,7 +190,7 @@ ollama pull glm-5.3-flash:cloud
 ./ghost-images suggestions
 ```
 
-Nothing is changed on your site. Suggestions are kept in the local index. A model can be wrong, so
+`suggest` changes nothing on your site. Suggestions are kept in the local index. A model can be wrong, so
 read each suggestion and compare it with the image before you accept it.
 
 ### Choosing a model
@@ -236,7 +243,8 @@ cannot be described, such as an SVG, does not count towards that.
 ./ghost-images suggestions edit 4 "your own text"   # accepts your text instead
 ```
 
-An accepted suggestion is only recorded as accepted. Your own text passes the same checks as a
+An accepted suggestion is only recorded as accepted until you [`apply`](#changing-your-site) it.
+Your own text passes the same checks as a
 model's: at most 191 characters, which is Ghost's limit for a feature image, not a copy of the
 caption, and not a file name or a word that says nothing. The list shows only places that the audit
 still reports, so one that you have since fixed on the site drops out after a `refresh`.
@@ -299,7 +307,9 @@ The file holds the titles of your drafts, so on macOS and Linux it is created re
 Each site has its own file, in `~/.local/share/ghost-images` (or under `XDG_DATA_HOME` if you set
 it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Your decorative marks, the suggestions with
 your review of them, and the chosen model are kept there too, and no refresh removes them. Deleting
-the file loses them; everything else in it can be read again from Ghost.
+the file loses them. So is the history of writes, with a copy of each post from before each write. A
+copy holds the full text of the post, also of a draft. Everything else in the file can be read again
+from Ghost.
 
 A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
 changed, and removes the ones that are gone. If anything fails on the way, the index stays as it
@@ -315,19 +325,60 @@ Know these limits:
   so an image that was already unused before the first refresh stays unknown.
 - A draft with no text can change without its time changing. A full refresh picks that up.
 
-## Changes to your site
+## Changing your site
 
-Nothing here can change a site yet. When it can, these rules apply:
+`apply` writes the alt texts that you have accepted. It changes alt text and nothing else. No other
+command writes to your site, except `undo`.
 
-- Read-only mode uses a Content API key, which Ghost itself does not allow to write.
-- `plan` shows the changes and `apply` makes them. No other command writes to a post.
-- Each post is saved to your computer before it is changed.
-- `apply` reads the post again just before writing and skips it if it was edited after `plan`.
+```sh
+./ghost-images plan                 # show what would change
+export GHOST_IMAGES_WRITE=1         # allow writing
+./ghost-images apply                # show it again, ask, then write
+./ghost-images history
+./ghost-images undo 1               # take back write 1
+```
 
-The last check is needed because Ghost's own protection does not cover alt text. On Ghost 6.85,
-a change to a post's body with an out-of-date timestamp was refused, but the same request for the
-feature image's alt text was accepted. A short gap remains between the last read and the write,
-and the saved copy is the way back if someone edits the post in that gap.
+Writing needs two things: `GHOST_IMAGES_WRITE=1`, and your answer. `apply` and `undo` ask before
+they write, and only `y` or `yes` counts. `--yes` skips the question, and `--json` needs it. Both
+commands need an Admin API key or a staff access token.
+
+### What is planned
+
+`plan` reads each post from your site as it is now. It changes nothing and does not need
+`GHOST_IMAGES_WRITE`. It shows each new alt text, and what is left out and why:
+
+- A post that has changed since the last refresh is left out. Run `refresh` first.
+- An image with a weak alt text keeps it, unless you add `--replace`.
+- An image can be in a post twice. If the new texts could not be told apart to take them back, one
+  use is left out.
+
+An image used twice in a post with the same old text gets the same new text, and is counted once.
+
+### HTML and Markdown cards
+
+In these cards the alt text is part of text that you wrote. `plan` and `apply` warn about each
+such image and leave it alone. With `--cards` they change its alt text too, and nothing else in the
+card. An image whose alt text cannot be safely told apart from the text around it is still left out.
+
+### What happens on a write
+
+`apply` reads each post again just before writing it. If it has changed since the plan, it is left
+out. A copy of the post is kept on your computer first. Then all changes to the post are sent in one
+request, and the answer is checked. A write that goes wrong stops the run. Ctrl-C at the question
+changes nothing, and during a run it stops between posts. The command says what was written, what was
+left out, what was not reached and where the outcome is not known. Then it refreshes the local index; after Ctrl-C, run `refresh` yourself.
+
+Ghost's own protection does not cover the alt text of a feature image: on Ghost 6.85, a change to it
+with an out-of-date timestamp was accepted. So an edit in Ghost's editor in the moment between the
+last read and the write can be missed for a feature image. The kept copy is the way back.
+
+### Taking a write back
+
+`undo <n>` takes back one write; `history` shows the numbers. It puts the old alt texts back where
+the new ones are still there. An alt text that someone has changed since is left as it is. Other
+edits to the post stay. It may change HTML and Markdown cards without `--cards`, because you allowed
+the write. An undo is a write too, with a copy and a number of its own. The suggestions that it takes
+back are open for review again. If you undo an undo, the suggestions stay as they are.
 
 ## Development
 
