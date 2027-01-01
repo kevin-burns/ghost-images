@@ -253,7 +253,7 @@ func (a App) confirm(ctx context.Context, question string) error {
 		if !strings.HasSuffix(line, "\n") {
 			_, _ = fmt.Fprintln(a.Stderr)
 		}
-		if s := strings.TrimSpace(line); ctx.Err() == nil && (s == "y" || s == "yes") {
+		if s := strings.ToLower(strings.TrimSpace(line)); ctx.Err() == nil && (s == "y" || s == "yes") {
 			return nil
 		}
 	}

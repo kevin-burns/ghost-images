@@ -88,7 +88,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 			if err != nil {
 				return nil, err
 			}
-			r, err := ghost.NewReader(getenv("GHOST_IMAGES_URL"), key)
+			r, err := ghost.NewReader(getenv("GHOST_IMAGES_URL"), key, cards)
 			if err != nil {
 				return nil, err
 			}
@@ -103,7 +103,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 			if err != nil {
 				return nil, err
 			}
-			e, err := ghost.NewEditor(getenv("GHOST_IMAGES_URL"), key)
+			e, err := ghost.NewEditor(getenv("GHOST_IMAGES_URL"), key, cards)
 			if err != nil {
 				return nil, err
 			}

@@ -81,7 +81,7 @@ func editableInCard(kind, src string) ([]cardImage, error) {
 	}
 	var found []cardImage
 	claims := map[int]int{}
-	// build-less: one render for each place; a card with thousands of images would be slow.
+	// One render for each place: a card with thousands of images would be slow.
 	for _, group := range groups {
 		var fits []cardImage
 		for _, s := range group {

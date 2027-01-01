@@ -76,8 +76,8 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `undo <n>` | takes back one write |
 | `history` | lists the writes; `history copy <n>` prints a post as it was before a write |
 
-Add `--json` to any of them for scripts. `history copy` always prints JSON. The exit code is 0 for success, 1 if the command failed
-and 2 if the command line was wrong.
+Add `--json` to any of them for scripts. `history copy` always prints JSON. The exit code is 0 for
+success, 1 if the command failed and 2 if the command line was wrong.
 
 ## What counts as an image
 
@@ -307,8 +307,8 @@ The file holds the titles of your drafts, so on macOS and Linux it is created re
 Each site has its own file, in `~/.local/share/ghost-images` (or under `XDG_DATA_HOME` if you set
 it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Your decorative marks, the suggestions with
 your review of them, and the chosen model are kept there too, and no refresh removes them. Deleting
-the file loses them. So is the history of writes, with a copy of each post from before each write. A
-copy holds the full text of the post, also of a draft. Everything else in the file can be read again
+the file loses them, and with them the history of writes, which holds a copy of each post from before
+each write. A copy has the full text of the post, also of a draft. Everything else in the file can be read again
 from Ghost.
 
 A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
@@ -332,14 +332,15 @@ command writes to your site, except `undo`.
 
 ```sh
 ./ghost-images plan                 # show what would change
-export GHOST_IMAGES_WRITE=1         # allow writing
-./ghost-images apply                # show it again, ask, then write
+GHOST_IMAGES_WRITE=1 ./ghost-images apply     # show it again, ask, then write
 ./ghost-images history
-./ghost-images undo 1               # take back write 1
+GHOST_IMAGES_WRITE=1 ./ghost-images undo 1    # take back write 1
 ```
 
+Set like this, the permission lasts for one command only.
+
 Writing needs two things: `GHOST_IMAGES_WRITE=1`, and your answer. `apply` and `undo` ask before
-they write, and only `y` or `yes` counts. `--yes` skips the question, and `--json` needs it. Both
+they write, and only a `y` or `yes` counts. `--yes` skips the question, and `--json` needs it. Both
 commands need an Admin API key or a staff access token.
 
 ### What is planned
@@ -366,7 +367,8 @@ card. An image whose alt text cannot be safely told apart from the text around i
 out. A copy of the post is kept on your computer first. Then all changes to the post are sent in one
 request, and the answer is checked. A write that goes wrong stops the run. Ctrl-C at the question
 changes nothing, and during a run it stops between posts. The command says what was written, what was
-left out, what was not reached and where the outcome is not known. Then it refreshes the local index; after Ctrl-C, run `refresh` yourself.
+left out, what was not reached and where the outcome is not known. Then it refreshes the local
+index; after Ctrl-C, run `refresh` yourself.
 
 Ghost's own protection does not cover the alt text of a feature image: on Ghost 6.85, a change to it
 with an out-of-date timestamp was accepted. So an edit in Ghost's editor in the moment between the

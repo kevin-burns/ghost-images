@@ -163,8 +163,8 @@ For decisions 5, 6 and 11 and item 14. Decided 2027-01-01.
 ## Suggesting alt text
 
 For items 9 and 14. Built: the "decorative" mark, suggestions from Ollama and Mistral, and the review
-list. Not built: the other providers, a model that proposes "decorative" or a note, and writing accepted
-texts to the site.
+list. Not built: the other providers, and a model that proposes "decorative" or a note. Accepted
+texts are written by `apply`; see "Changing a site".
 
 - **A model that sees the image, given the post as context.** The image says what is there; the
   post says what matters and what things are called. Post text alone is not enough: it produces a

@@ -340,7 +340,7 @@ func TestApplyAsks(t *testing.T) {
 			t.Errorf("%q: exit %d, %q, %q", typed, code, out, errs)
 		}
 	}
-	b.stdin = "yes\n"
+	b.stdin = "Y\n"
 	b.wrote(t, "apply")
 	contains(t, b.posts[0], text)
 	// Nothing left to do: no question, and success.
@@ -420,9 +420,6 @@ func TestImageInAnHTMLCard(t *testing.T) {
 }
 
 func TestCardsChangesACard(t *testing.T) {
-	// Enable at the merge: it needs the Ghost adapter that takes cards (ghost.NewEditor with a
-	// third argument). Until then --cards changes nothing in a card.
-	t.Skip("waiting for the adapter that edits cards")
 	b, _ := newSite(t, func(b *blog) []string {
 		return []string{stored(b.article(1, "published", b.htmlCard("card.png")))}
 	})
