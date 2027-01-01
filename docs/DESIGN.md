@@ -1,0 +1,108 @@
+# ghost-images: design decisions
+
+Settled 2027-01-01 before any code existed. A decision here is a hypothesis, not a
+constraint: if the code shows one is wrong, say so and change this file in the same commit.
+
+## What it is
+
+A small Go CLI that builds a local library of every image used in a Ghost site and audits it.
+It is for anyone running Ghost, on Ghost(Pro) or self-hosted, so v1 uses nothing beyond
+Ghost's own Content and Admin APIs.
+
+## Principles
+
+- **Say how complete "where used" is**, not just the count. An image shows as unused only when
+  every post was read; posts the key could not read (members-only, see the facts table) make the
+  result partial, and the UI says so.
+- Dedupe by content hash, and replace keeps the image's URL where Ghost allows it.
+
+## Facts the design rests on
+
+| fact | source | status |
+|---|---|---|
+| The Admin API has no endpoint to list images, only `POST /admin/images/upload/` | docs.ghost.org/admin-api images page | verified from docs 2027-01-01 |
+| So the library is rebuilt by reading every post and page | follows from the row above | |
+| `feature_image_alt` can be written with `PUT /admin/posts/{id}/` | appears in the post object; writability not stated in the docs | **unverified: test against a throwaway draft before writing any write code** |
+| Apple's on-device Foundation Model accepts image input | Apple's doc page did not render for a fetch | **unknown: no Apple route in v1** |
+| The Content API is read-only (GET only) and its keys are safe to expose | docs.ghost.org/content-api | verified from docs 2027-01-01 |
+| Content API posts and pages include `html`, `feature_image`, `feature_image_alt`, `og_image`, `twitter_image` | docs.ghost.org/content-api/posts, /pages | verified from docs 2027-01-01 |
+| The Content API serves published content only | docs: "delivers published content"; drafts not explicitly excluded | implied, check live |
+| Members-only and paid posts return their `html` to a Content API key | not stated | **unverified: if not, read-only mode reports them as unread** |
+| `lexical` is returned by the Content API | not in the examples | **unverified: plan for `html` only in read-only mode** |
+
+## Decisions
+
+| # | decision | choice |
+|---|---|---|
+| 1 | form | small Go CLI, one static binary, released through a Homebrew tap; no Swift app, no Rust |
+| 2 | index | local SQLite with full-text search, rebuilt by crawling the Admin API; no hosted service |
+| 3 | image editing | out of scope; crop and format are other tools' jobs |
+| 4 | audience | all Ghost users, on Ghost(Pro) or self-hosted, so v1 depends only on Ghost's APIs |
+| 5 | writes | `plan` shows changes, `apply` makes them; nothing writes without `apply` |
+| 6 | the one constraint | writing to live posts. Before any write, keep a copy of the post; refuse the write if the post's `updated_at` changed since `plan` |
+| 7 | models | optional. Audits run with no model. AI features appear when a provider is configured: Ollama, OpenAI-compatible, Anthropic, Gemini |
+| 8 | relation to other tools | standalone; agent skills can wrap the CLI |
+| 9 | licence | MIT |
+| 10 | interface | `ghost-images serve` opens a local web app, plus the CLI for scripts and agents. Bound to 127.0.0.1 only, a random token for each launch, a check against cross-site requests, assets embedded in the binary (no CDN), and no key ever sent to the browser |
+| 11 | permissions | read-only mode runs on a Content API key, so Ghost itself refuses writes. Write mode needs an Admin API key and an explicit switch; the mode band shows the current mode on every screen. Every write still goes through `plan` and `apply` |
+| 12 | look | mockups in `docs/mockups/` (open `index.html`): a photographer's contact sheet, problems circled in red, grey band for read-only, striped amber band for write mode. System fonts only. The real app starts from this HTML and CSS |
+
+## v1 scope
+
+Read-only features are built first; features that write to Ghost come after the `plan`/`apply`
+safeguards in decision 6 exist and are tested.
+
+**Library**
+
+1. **Index**: every image in posts, pages and feature images, with caption, alt text, filename
+   and every place it is used. Resized copies of one upload are collapsed into the original.
+2. **Incremental refresh**: re-crawl only posts whose `updated_at` changed.
+3. **Search**: by caption, alt text, filename, credit, folder and note.
+4. **Where used**: every post, page and feature image that uses an image.
+5. **Copy card**: put a ready Ghost image card (image, caption, alt text) on the clipboard.
+6. **Organise**: photographer credit, folders, notes, and hiding an image from views. Stored in
+   the local index only; nothing is written to Ghost.
+7. **Duplicates**: flagged by filename and by image content, and merged in the
+   index. No image is deleted from Ghost.
+8. **Browse**: the local web app (decision 10), with thumbnails, search and copy buttons.
+
+**Audits**
+
+9. **Alt-text audit**: missing alt text, and alt text that is a filename, a copy of the caption
+   or a placeholder word. With a model configured, a suggested text the user approves.
+10. **Search by content**: with a model configured, a short description of each image, indexed
+    so images can be found by what they show.
+11. **Social card coverage**: posts with no feature image, or no og or Twitter image (Ghost falls
+    back to the feature image silently).
+12. **Broken and external images**: references that fail, and images served from another host.
+13. **Agent mode**: `--json` on every command.
+
+**Writes (after the safeguards)**
+
+14. **Fill alt text** into every post that uses the image, feature images included. By default
+    only missing alt text is filled; replacing weak alt text needs an explicit
+    flag.
+15. **Replace an image** across every post, page and feature image that uses it.
+16. **Start a post**: create a draft with the image as its feature image. Drafts only.
+17. **Re-host external images**: upload them to the site and update the posts that use them.
+
+Keep the CMS behind one interface in the code (a port), with Ghost as its only adapter in v1, so a
+second backend does not mean a rewrite.
+
+Later: upload that cleans the image first (resize, WebP, strip EXIF/GPS, alt text); oversized
+originals; licence tracking; several sites in one config; and unused-image detection for
+self-hosted installs (look at ghost-purge-images first).
+
+## How it is verified
+
+- Parsing and audit rules (images out of post HTML and Lexical, alt-text quality): unit tests
+  written first.
+- Admin API client: recorded responses, no live calls in the test suite.
+- The one unverified write fact: a live probe against a throwaway draft, before the write code.
+- Model output: judged by a person on a sample, not tested automatically.
+
+## Before the first module
+
+Run the software-design-rules check (clean architecture, philosophy of software design) on the
+package layout: where the Ghost client, the index, the audits and the model providers live, and
+which way the dependencies point.

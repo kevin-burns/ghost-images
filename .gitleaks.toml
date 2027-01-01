@@ -1,0 +1,9 @@
+# Default ruleset plus a rule for Ghost Admin API keys, which the defaults do not cover.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "ghost-admin-api-key"
+description = "Ghost Admin API key (24-hex id, colon, 64-hex secret)"
+regex = '''\b[0-9a-f]{24}:[0-9a-f]{64}\b'''
+keywords = [":"]

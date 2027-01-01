@@ -1,0 +1,13 @@
+/ghost-images
+/dist/
+/coverage.out
+/coverage.html
+/.notes/
+.vscode/
+.idea/
+.DS_Store
+# Per-developer agent context (personal paths, private site details)
+.claude/
+/CLAUDE.md
+/RESUME.md
+/private/

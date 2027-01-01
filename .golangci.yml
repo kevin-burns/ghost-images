@@ -1,0 +1,23 @@
+version: "2"
+
+# No gosec excludes and no //nolint: fix the call instead (project rule, no suppressions).
+# bodyclose and noctx matter here: every feature is an HTTP call to Ghost or a model.
+linters:
+  enable:
+    - gosec
+    - errcheck
+    - govet
+    - staticcheck
+    - bodyclose
+    - noctx
+    - nolintlint
+
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+  exclusions:
+    paths:
+      - vendor
+      - .notes

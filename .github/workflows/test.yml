@@ -1,0 +1,108 @@
+name: test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+
+# Top-level permissions are read-only by default; individual jobs can
+# escalate where they actually need write (none of these do).
+permissions:
+  contents: read
+
+# Cancel an in-flight run for the same ref when a new push lands. Keeps
+# the queue short and saves CI minutes on busy days.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  # Docs-only changes (Markdown, docs/, LICENSE) skip the build and test
+  # steps; lint and security.yml always run. The test jobs themselves still
+  # run and report success, because branch protection requires
+  # "test (ubuntu-latest)", "test (macos-latest)" and "test (windows-latest)"
+  # by name: skipping a whole job (or the whole workflow with paths-ignore)
+  # leaves those checks waiting forever.
+  # A docs-only run moves every test job onto ubuntu-latest, so it does not
+  # queue for a macOS runner. Anything unknown (new branch, no base) counts
+  # as code and runs everything. No Go test reads a Markdown file; if one
+  # starts to, narrow DOCS_ONLY below.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DOCS_ONLY: '(\.md$|^docs/|^LICENSE$)'
+        run: |
+          code=true
+          if [ -n "$BASE" ] && [ -n "${BASE//0/}" ] \
+             && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BASE...$HEAD")
+            printf 'changed files:\n%s\n' "$files"
+            if [ -n "$files" ] && ! grep -qvE "$DOCS_ONLY" <<<"$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    name: test (${{ matrix.os }})
+    needs: changes
+    runs-on: ${{ needs.changes.outputs.code == 'true' && matrix.os || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Docs-only change, nothing to build
+        if: needs.changes.outputs.code != 'true'
+        run: echo "Only Markdown, docs/ or LICENSE changed; build and tests skipped."
+
+      - uses: actions/checkout@v7
+        if: needs.changes.outputs.code == 'true'
+
+      - uses: actions/setup-go@v7
+        if: needs.changes.outputs.code == 'true'
+        with:
+          # Pin to the patch declared in go.mod so a 1.26.0-cached toolchain
+          # doesn't fail "module requires go >= 1.26.2" on a fresh runner.
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build
+        if: needs.changes.outputs.code == 'true'
+        run: go build ./...
+
+      - name: Test (race)
+        if: needs.changes.outputs.code == 'true'
+        run: go test -race ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          # Pin to the patch declared in go.mod so a 1.26.0-cached toolchain
+          # doesn't fail "module requires go >= 1.26.2" on a fresh runner.
+          go-version-file: go.mod
+          cache: true
+      # v7+ is required for golangci-lint v2.x — the v6 action only
+      # parses v1.x version strings. The version below must be one that's
+      # been built with a Go toolchain >= the one in go.mod, otherwise
+      # golangci-lint refuses to load: "the Go language version used to
+      # build golangci-lint is lower than the targeted Go version".
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0

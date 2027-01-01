@@ -1,0 +1,61 @@
+# Carried over from c7search (Go hooks, gitleaks) and claude-skills (actionlint,
+# private-terms). Run with `make precommit-install`; prek is preferred over pre-commit.
+repos:
+  # dnephin/pre-commit-golang was archived in 2023; TekWizely's fork is the maintained
+  # successor. Vet and build are module-scoped because Go reasons about packages.
+  - repo: https://github.com/TekWizely/pre-commit-golang
+    rev: v1.0.0-rc.4
+    hooks:
+      - id: go-fmt
+      - id: go-vet-mod
+      - id: go-build-mod
+
+  - repo: https://github.com/golangci/golangci-lint
+    rev: v2.16.0
+    hooks:
+      - id: golangci-lint
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-added-large-files
+        args: ['--maxkb=500']
+      - id: detect-private-key
+
+  # Ghost Admin API keys are `<id>:<secret>` hex pairs; the default ruleset has no rule
+  # for them, so .gitleaks.toml adds one.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: local
+    hooks:
+      # Facts about a person are not credentials, so gitleaks passes them. The term list
+      # is private data and lives outside the repo; a missing list fails closed.
+      - id: private-terms
+        name: no private terms in a public repo
+        entry: python3 scripts/private_terms.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      # Strategy and research live in private/ (gitignored). This blocks their key terms from
+      # reaching the public repo; the list is private/strategy-terms.txt and a missing list fails
+      # closed.
+      - id: strategy-terms
+        name: no private strategy terms in a public repo
+        entry: python3 scripts/private_terms.py --terms private/strategy-terms.txt
+        language: system
+        pass_filenames: false
+        always_run: true

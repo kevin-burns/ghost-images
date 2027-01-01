@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turn on write mode · ghost-images mockup</title><link rel="stylesheet" href="styles.css"></head>
+<body><div class="mode" role="status"><strong>Read-only</strong><span class="key">Content API key. This app cannot change anything on your site.</span><a class="btn switch" href="write-mode.html">Turn on write mode…</a></div>
+<header class="app"><p class="site">Field Notes <span>on ghost-images</span></p><nav class="tabs" aria-label="Sections"><a href="library.html">Library</a><a href="audit.html">Audits</a><a href="review.html">Review alt text</a><a href="plan.html">Changes</a></nav></header>
+<main>
+<div class="gate"><h1>Turn on write mode</h1>
+<p class="lede">Read-only mode uses your Content API key, which Ghost only lets read published posts. To change posts, this app needs an Admin API key.</p>
+<div class="panel"><h2 style="margin-top:0">What write mode allows</h2><ul>
+<li>Fill in alt text you approved, in every post that uses the image</li>
+<li>Replace an image across posts, pages and feature images</li>
+<li>Upload externally hosted images to your site and point posts at the copies</li>
+<li>Create draft posts. It never publishes anything.</li></ul>
+<h2>What stays the same</h2><ul>
+<li>Every change is listed first. Nothing is written until you press Apply.</li>
+<li>Each post is saved locally before it is changed, so you can undo it.</li>
+<li>A post edited in Ghost after the list was made is left out, not overwritten.</li></ul>
+<label for="key">Admin API key</label><input id="key" type="password" placeholder="From Ghost Admin › Settings › Integrations" autocomplete="off">
+<p class="hint">Once saved, the key stays in the app on your computer, in a file only you can read. It is never shown again, and it is only ever sent to your Ghost site.</p>
+<label class="check"><input type="checkbox"> Only for this session. Turn write mode off when the app stops.</label>
+<div class="actions"><a class="btn write" href="plan.html">Turn on write mode</a><a class="btn" href="library.html">Stay read-only</a></div></div></div>
+<p class="mocknote">Mockup. Sample blog and images are invented; frames are gradients, not photos. <a href="index.html">All screens</a></p>
+</main></body></html>
