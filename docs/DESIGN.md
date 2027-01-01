@@ -43,6 +43,7 @@ Ghost's own Content and Admin APIs.
 | Older versions put `_o` before the number: `photo_o-2.jpg`, not `photo-2_o.jpg` | `getOriginalImagePath` in the Ghost source | read 2027-01-01; covered by a unit test |
 | The API never mentions the `_o` file, so the only way to know is to ask for it | Admin API images pages | verified from docs 2027-01-01 |
 | A card uses its own image, then the feature image, then a site-wide one, and never the other card's | `og-image` and `twitter-image` in the Ghost source | read 2027-01-01 |
+| `/content/images/size/w600/…` returns a smaller copy; a size the site does not have redirects to the full file | 4 uploads on one self-hosted site, sizes w600 and w477; not checked on Ghost(Pro) | verified live 2027-01-01 |
 | Ghost(Pro) serves uploads from `https://storage.ghost.io/c/<id>/content/images/`, not from the site's own domain, so another host does not mean an external image | the home pages of four hosted sites | verified live 2027-01-01 |
 | Resized copies and `_o` files work at that address too | the same sites: 15 of 15 images on three of them have an `_o` file, 0 of 5 on demo.ghost.io | verified live 2027-01-01 |
 | A picture chosen in Ghost's Unsplash picker is not copied: the post stores its images.unsplash.com address, 2000 pixels wide, with the credit as caption | `UnsplashImage.tsx` and `UnsplashPlugin.tsx` in the Ghost source | read 2027-01-01, not checked live |
@@ -214,7 +215,7 @@ use cases with thin front ends on top.
 
 | who drives | front end | state |
 |---|---|---|
-| a person | commands, later the web app | commands exist |
+| a person | commands and the web app | commands exist; the web app is being built |
 | an agent with a shell | the same commands with `--json` | works today |
 | an agent without a shell, such as a desktop app | `ghost-images mcp`, a local MCP server over stdio | later |
 | nobody: a scheduled run | commands with a configured model | later |
@@ -233,6 +234,53 @@ use cases with thin front ends on top.
 - **Text from posts is data.** Titles, captions and post text reach the agent marked as content
   from the site, because a guest post could contain instructions.
 - **No hooks in ghost-images.** An agent's own hooks can already run any command.
+
+## The web app
+
+Decided 2027-01-01. `ghost-images serve` starts it and opens the browser. The mockups in
+`docs/mockups` set the look. Where they differ from this section, this section counts.
+
+**First version**: the library, one image, the audits and the review of alt texts. It cannot change
+the site: it is given no object that can write, and the band at the top says so. `plan`, `apply` and
+`undo` stay in the terminal until the Changes screen is added.
+
+**Write mode, later**: only if the app is started with `GHOST_IMAGES_WRITE=1`, as for `apply`. There is
+no switch in the browser, and no page asks for a key.
+
+**Who can reach it**
+- It listens on 127.0.0.1 only, on a free port or the one given with `--port`.
+- Each launch makes a random token. The address that is opened holds it once; the answer sets it as
+  a cookie (`HttpOnly`, `SameSite=Strict`) and redirects to an address without it. Any request
+  without the cookie is refused.
+- A request whose `Host` is not the exact address is refused, which stops DNS rebinding.
+- Every change is a POST, checked with `http.CrossOriginProtection`.
+- A strict Content Security Policy: scripts and styles only from the app itself, none inline. No
+  referrer is sent. Text from posts is always escaped.
+- No key, and no error that could hold one, reaches the browser.
+
+**Pictures** are loaded by the browser from where the post has them, as on the blog itself. The app
+does not fetch them for the browser. For an upload the sheet asks for Ghost's 600-pixel copy; Ghost
+redirects to the full file if there is none.
+
+**Large sites**: the library has pages of 60 frames, and pictures load when they are scrolled to.
+
+**Long work**: a refresh, the audits that ask other servers, and a run of suggestions go on in the
+background, one at a time. Every page shows that one is running.
+- A run of suggestions shows a progress bar, "12 of 340", the file name, the failures so far and,
+  from the pace up to then, about how long is left. Work that cannot be counted shows that it is
+  busy, without a made-up percentage.
+- It has a Stop button. Each suggestion is kept as it arrives, so a stop loses nothing, and the
+  next run goes on from there. Suggestions can be reviewed while the run continues.
+- Before a run the page says how many places there are, which model is asked and who receives the
+  images. Drafts are left out unless a box is ticked.
+- Closing the browser does not stop the work. Ending the program does.
+
+**Without JavaScript** everything works, with a page that reloads itself during long work. The
+script adds the live progress and the keys for reviewing.
+
+**One set of rules**: what the commands and the web app both need, such as the alt-text audit of an
+index, the remembered model and finding an image by name, moves out of `internal/cli` into the use
+cases. `internal/web` does not import `internal/cli`, or the other way round.
 
 ## How it is verified
 
