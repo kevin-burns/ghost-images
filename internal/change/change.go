@@ -21,8 +21,9 @@ type Edit struct {
 // Post is a document as it is on the site now.
 type Post struct {
 	library.Document
-	// Editable are the uses whose alt text a Writer can change. Document.Images can hold more:
-	// an image in an HTML or Markdown card has no field of its own for the alt text.
+	// Editable are the uses whose alt text a Writer can change, one for each use, even if two are
+	// alike. Document.Images holds these and can hold more: an image in an HTML or Markdown card
+	// has no field of its own for the alt text.
 	Editable []library.ImageUse
 	// Raw is what the site sent, and is kept before a change.
 	Raw []byte
@@ -62,7 +63,7 @@ const (
 // Record is one write to one document, kept with a copy of the document from before.
 type Record struct {
 	ID       int64
-	Document library.Document // without its images
+	Document library.Document // only its ID, kind, title, URL and status
 	Edits    []Edit
 	At       time.Time
 	State    State
