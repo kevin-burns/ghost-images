@@ -144,9 +144,9 @@ For items 9 and 14. Proposed 2027-01-01.
 - **Open**: which local model is good enough. Judge a few on the same 20 or so images, by hand,
   with and without the post as context, before choosing a default.
 
-## Proposal: people, agents and automation (not decided)
+## People, agents and automation
 
-Proposed 2027-01-01. A person, a coding agent and an unattended run should all be able to do the
+Decided 2027-01-01: the commands come first, and agents use them. The rest is a proposal. A person, a coding agent and an unattended run should all be able to do the
 same work, so there is one set of use cases with thin front ends on top.
 
 | who drives | front end | state |
@@ -156,7 +156,8 @@ same work, so there is one set of use cases with thin front ends on top.
 | an agent without a shell, such as a desktop app | `ghost-images mcp`, a local MCP server over stdio | later |
 | nobody: a scheduled run | commands with a configured model | later |
 
-- **The commands come first.** An agent with a shell needs nothing more. An MCP server is added
+- **The commands come first.** An agent with a shell needs nothing more than
+  a skill that explains them, as the ghost-publish skill does for Ghost's own `ghst`. An MCP server is added
   when the alt-text work has settled, and holds no rules of its own.
 - **What MCP adds** is reach to agents without a shell, and answers that carry the picture itself.
 - **An agent can be the vision model.** It already sees images, so it needs no model set up in
