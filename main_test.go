@@ -40,6 +40,25 @@ type blog struct {
 	ollama string
 	// writes counts the requests that could change the site.
 	writes atomic.Int32
+
+	pages []string
+	// writable lets a test change the site. Without it a single write fails the test.
+	writable bool
+	// write is the value of GHOST_IMAGES_WRITE, and stdin what is typed.
+	write, stdin string
+	// saved counts the changes, which each move updated_at.
+	saved int
+	// quick makes all changes in the same second.
+	quick bool
+	// failPut is the id of a post that the site cannot save. With lost set it cannot be read
+	// afterwards either. noList makes the lists fail once something has been saved.
+	failPut      string
+	lost, noList bool
+	failed       bool
+	// broken has the failing write answered with a server error, while the post can still be read.
+	broken bool
+	// race has the post saved by someone else just before a change arrives.
+	race bool
 }
 
 func newBlog(t *testing.T, posts ...string) *blog {
@@ -71,13 +90,22 @@ func newBlog(t *testing.T, posts ...string) *blog {
 		}
 		resource, items := "posts", b.posts
 		if strings.Contains(r.URL.Path, "/pages/") {
-			resource, items = "pages", nil
+			resource, items = "pages", b.pages
 		}
+		if id := singleID(r.URL.Path); id != "" {
+			b.serveOne(w, r, resource, items, id)
+			return
+		}
+		if b.noList && b.saved > 0 {
+			refuse(w, http.StatusInternalServerError)
+			return
+		}
+		items = filtered(items, r.URL.Query().Get("filter"))
 		_, _ = fmt.Fprintf(w, `{%q:[%s],"meta":{"pagination":{"total":%d,"next":null}}}`, resource, strings.Join(items, ","), len(items))
 	}))
 	t.Cleanup(func() {
 		b.Close()
-		if n := b.writes.Load(); n != 0 {
+		if n := b.writes.Load(); n != 0 && !b.writable {
 			t.Errorf("the site got %d requests that could change it", n)
 		}
 	})
@@ -86,10 +114,20 @@ func newBlog(t *testing.T, posts ...string) *blog {
 
 func (b *blog) run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
-	env := map[string]string{"GHOST_IMAGES_URL": b.URL, "GHOST_IMAGES_KEY": b.key, "XDG_DATA_HOME": b.data, "LOCALAPPDATA": b.data, "GHOST_IMAGES_OLLAMA_URL": b.ollama}
 	var out, errs bytes.Buffer
-	code = run(t.Context(), args, func(k string) string { return env[k] }, &out, &errs)
+	code = run(t.Context(), args, b.env, strings.NewReader(b.stdin), &out, &errs)
+	// No output may hold the secret of a key, or a token made with it.
+	for _, secret := range []string{contentKey, adminKey, strings.Repeat("ef", 32), "eyJ"} {
+		if strings.Contains(out.String()+errs.String(), secret) {
+			t.Errorf("%v printed a secret", args)
+		}
+	}
 	return code, out.String(), errs.String()
+}
+
+func (b *blog) env(name string) string {
+	return map[string]string{"GHOST_IMAGES_URL": b.URL, "GHOST_IMAGES_KEY": b.key, "XDG_DATA_HOME": b.data, "LOCALAPPDATA": b.data,
+		"GHOST_IMAGES_OLLAMA_URL": b.ollama, "GHOST_IMAGES_WRITE": b.write}[name]
 }
 
 func (b *blog) ok(t *testing.T, args ...string) string {
@@ -475,7 +513,7 @@ func TestMistakes(t *testing.T) {
 		t.Errorf("no key: exit %d, %q", code, errs)
 	}
 	var errs bytes.Buffer
-	if code := run(t.Context(), []string{"images"}, func(string) string { return "" }, &errs, &errs); code != 1 || !strings.Contains(errs.String(), "GHOST_IMAGES_URL") {
+	if code := run(t.Context(), []string{"images"}, func(string) string { return "" }, nil, &errs, &errs); code != 1 || !strings.Contains(errs.String(), "GHOST_IMAGES_URL") {
 		t.Errorf("no address: exit %d, %q", code, errs.String())
 	}
 }

@@ -26,6 +26,8 @@ Ghost's own Content and Admin APIs.
 | `feature_image_alt` can be written with `PUT /admin/posts/{id}/`; over 191 characters Ghost answers 422 and writes nothing | throwaway drafts, Ghost 6.85 | verified live 2027-01-01 |
 | Ghost's own collision check does not cover every field: with an old `updated_at`, a `lexical` change gets 409, but `feature_image_alt` and `custom_excerpt` changes are accepted | same | verified live 2027-01-01; other fields not tested |
 | `updated_at` moves on every PUT to a post that has a body, even when the value is the same. On a draft created without a body it did not move, although the new alt text was stored | same | verified live 2027-01-01; cause unknown |
+| In the alt text of a Markdown image, Ghost drops characters written as an escape or an entity | markdown-it 14.4 in kg-markdown-html-renderer 7.2, and a throwaway draft on Ghost | verified 2027-01-01 |
+| `updated_at` is in whole seconds, so two changes within one second have the same time | 49 of 49 posts and pages, and a draft written three times in one second | verified live 2027-01-01 |
 | `limit=all` returns at most 100 posts, so the crawl must page | the Admin API answered with `limit: 100` | verified live 2027-01-01 |
 | Header, signup, product, call-to-action, audio and video cards have no alt text an author can set; Ghost writes a fixed one or none | card source, TryGhost/Koenig `kg-default-nodes` | read 2027-01-01 |
 | `html` and `lexical` give the same images with the same alt text | 48 posts and pages on one site, which use image, gallery, HTML and Markdown cards | verified live 2027-01-01; other cards covered by unit tests only |
@@ -117,9 +119,9 @@ safeguards in decision 6 exist and are tested.
 
 **Writes (after the safeguards)**
 
-14. **Fill alt text** into every post that uses the image, feature images included. By default
-    only missing alt text is filled; replacing weak alt text needs an explicit
-    flag.
+14. **Fill alt text** into posts that use the image, feature images included. An accepted text goes
+    only into the places that have one: the post, image and role it was accepted for. By default
+    only missing alt text is filled; replacing weak alt text needs an explicit flag.
 15. **Replace an image** across every post, page and feature image that uses it.
 16. **Start a post**: create a draft with the image as its feature image. Drafts only.
 17. **Re-host external images**: upload them to the site and update the posts that use them.
@@ -131,11 +133,48 @@ Later: upload that cleans the image first (resize, WebP, strip EXIF/GPS, alt tex
 originals; originals that expose where a photo was taken; licence tracking; several sites in one config; and unused-image detection for
 self-hosted installs (look at ghost-purge-images first).
 
+## Changing a site
+
+For decisions 5, 6 and 11 and item 14. Decided 2027-01-01.
+
+- **First, accepted alt texts only.** Items 15 to 17 come later and use the same safeguards.
+- **Two locks.** A command that writes needs `GHOST_IMAGES_WRITE=1` in the environment, and then
+  asks, or is told `--yes`. Without the setting no object that can write is made. Any key that can
+  write will do: an Admin API key or a staff access token.
+- **`plan` reads each post as it is now** and says what would change and what would not, and why.
+  It compares the post's time with the last refresh: a post changed since then is left out until
+  the next one, because the text was accepted for the post as it was.
+- **`apply` shows the same plan**, and after the yes it reads each post again just before the write. It
+  keeps a copy first, then sends all changes to that post in one request, then checks the answer. A
+  write that goes wrong stops the run. The index is refreshed at the end.
+- **Weak texts are kept** unless `--replace` is given, as in item 14.
+- **What can be changed**: the feature image, image cards and galleries. In the stored post only the
+  alt text itself is replaced; every other byte is sent back as it came.
+- **HTML and Markdown cards need permission.** There the alt text is part of text that the author
+  wrote. `plan` and `apply` warn about each such place and leave it alone, also when other places of
+  the same image are changed. With `--cards` they change its alt text too, and nothing else in the
+  card. A place whose alt text cannot be told apart safely from the text around it is still left out.
+- **A Markdown image takes only plain text.** Ghost drops a character there that is written as an
+  escape or an entity, so the text is written as it is. A text that Markdown could read as formatting
+  is left out in the plan, with the reason.
+- **`undo <n>` takes back one write.** It puts the old alt texts back where the new ones are still
+  there, and refuses where someone has edited them since. Other edits to the post stay. It may
+  change cards only if the write could. It is a write too: same locks, same copy, same history. What
+  has not been taken back, or has been brought back by a later undo, can be undone again. The
+  suggestions go back to the review list as open.
+- **No guessing.** An image can be in a post twice, with two different old texts. If both got the same new
+  text, `undo` could not tell them apart, so one is filled and the other is left out with a note.
+  After a write that goes wrong, the new texts on the site show that it was made. Old texts do not
+  show that it was not, because Ghost may finish later. Only a refusal does; otherwise the outcome
+  is recorded as not known.
+- **`history` lists the writes**, and `history copy <n>` prints the kept copy of the post. Both are in
+  the local index file, so deleting that file loses them.
+
 ## Suggesting alt text
 
 For items 9 and 14. Built: the "decorative" mark, suggestions from Ollama and Mistral, and the review
-list. Not built: the other providers, a model that proposes "decorative" or a note, and writing accepted
-texts to the site.
+list. Not built: the other providers, and a model that proposes "decorative" or a note. Accepted
+texts are written by `apply`; see "Changing a site".
 
 - **A model that sees the image, given the post as context.** The image says what is there; the
   post says what matters and what things are called. Post text alone is not enough: it produces a
@@ -215,7 +254,7 @@ Checked on 2027-01-01 against Clean Architecture (Martin) and A Philosophy of So
 | `internal/audit` | the audit rules over library types, and the ports for asking whether an image loads and for comparing files | `library` |
 | `internal/change` | `plan` and `apply`, the kept copy, the conflict check; the write port | `library` |
 | `internal/ghost` | the Ghost adapter: API client, card markup, Lexical, URL layout | `library`, `change` |
-| `internal/index` | the SQLite adapter | `library`, `suggest` |
+| `internal/index` | the SQLite adapter | `library`, `suggest`, `change` |
 | `internal/webcheck` | asks any web server whether an image loads, how large it is and what is in it; separate from `ghost` because it follows redirects and must never hold a key | `audit`, `suggest` |
 | `internal/suggest` | which places to ask about, the question, the checks on an answer, the review list and its decisions; the ports for models and for keeping suggestions | `library`, `audit` |
 | `internal/describe` | the model providers, Ollama and Mistral | `suggest` |

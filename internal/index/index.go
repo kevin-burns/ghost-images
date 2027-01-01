@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kevin-burns/ghost-images/internal/change"
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
 	_ "modernc.org/sqlite" // the "sqlite" driver, without cgo
@@ -80,14 +81,44 @@ CREATE TABLE suggestions (
 	UNIQUE (kind, document, image, role)
 ) STRICT;
 CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+`, `
+-- The writes to the site, each with a copy of the document from before. The site does not keep
+-- them for us, so a refresh must never delete from here, and there is no reference to documents.
+CREATE TABLE records (
+	id       INTEGER PRIMARY KEY,
+	kind     TEXT NOT NULL,
+	document TEXT NOT NULL,
+	title    TEXT NOT NULL,
+	url      TEXT NOT NULL,
+	status   TEXT NOT NULL,
+	at       TEXT NOT NULL,
+	state    TEXT NOT NULL CHECK (state IN ('started', 'done', 'failed')),
+	undoes   INTEGER NOT NULL,
+	cards    INTEGER NOT NULL CHECK (cards IN (0, 1)),
+	places   INTEGER NOT NULL
+) STRICT;
+CREATE TABLE record_edits (
+	record   INTEGER NOT NULL REFERENCES records (id),
+	position INTEGER NOT NULL,
+	image    TEXT NOT NULL,
+	role     TEXT NOT NULL,
+	old      TEXT NOT NULL,
+	new      TEXT NOT NULL,
+	PRIMARY KEY (record, position)
+) STRICT;
+CREATE TABLE record_copies (
+	record INTEGER PRIMARY KEY REFERENCES records (id),
+	copy   BLOB NOT NULL
+) STRICT;
 `}
 
 // Index is an open index file.
 type Index struct{ db *sql.DB }
 
 var (
-	_ library.Index = (*Index)(nil)
-	_ suggest.Store = (*Index)(nil)
+	_ library.Index  = (*Index)(nil)
+	_ suggest.Store  = (*Index)(nil)
+	_ change.History = (*Index)(nil)
 )
 
 // Open opens the index at path, and creates it and its directory if needed. Only the owner

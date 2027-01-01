@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kevin-burns/ghost-images/internal/change"
 	"github.com/kevin-burns/ghost-images/internal/cli"
 	"github.com/kevin-burns/ghost-images/internal/describe"
 	"github.com/kevin-burns/ghost-images/internal/ghost"
@@ -27,23 +28,19 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	code := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+	code := run(ctx, os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
 
 // run connects the adapters. It is the only place that knows them all.
-func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	web := webcheck.New()
 	return cli.App{
 		Connect: func() (library.Source, error) {
-			text := getenv("GHOST_IMAGES_KEY")
-			if text == "" {
-				return nil, errors.New("set GHOST_IMAGES_KEY to a Ghost API key")
-			}
-			key, err := ghost.ParseKey(text)
+			key, err := apiKey(getenv)
 			if err != nil {
-				return nil, fmt.Errorf("GHOST_IMAGES_KEY: %w", err)
+				return nil, err
 			}
 			client, err := ghost.Connect(getenv("GHOST_IMAGES_URL"), key)
 			if err != nil {
@@ -86,10 +83,49 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 			}
 			return m, nil
 		},
+		Planner: func(cards bool) (change.Reader, error) {
+			key, err := apiKey(getenv)
+			if err != nil {
+				return nil, err
+			}
+			r, err := ghost.NewReader(getenv("GHOST_IMAGES_URL"), key, cards)
+			if err != nil {
+				return nil, err
+			}
+			return r, nil
+		},
+		// Without the setting, nothing that can write is made.
+		Editor: func(cards bool) (change.Writer, error) {
+			if getenv("GHOST_IMAGES_WRITE") != "1" {
+				return nil, errors.New("writing to your site is locked; set GHOST_IMAGES_WRITE=1 to allow it")
+			}
+			key, err := apiKey(getenv)
+			if err != nil {
+				return nil, err
+			}
+			e, err := ghost.NewEditor(getenv("GHOST_IMAGES_URL"), key, cards)
+			if err != nil {
+				return nil, err
+			}
+			return e, nil
+		},
 		Now:    time.Now,
+		Stdin:  stdin,
 		Stdout: stdout,
 		Stderr: stderr,
 	}.Run(ctx, args)
+}
+
+func apiKey(getenv func(string) string) (ghost.Key, error) {
+	text := getenv("GHOST_IMAGES_KEY")
+	if text == "" {
+		return ghost.Key{}, errors.New("set GHOST_IMAGES_KEY to a Ghost API key")
+	}
+	key, err := ghost.ParseKey(text)
+	if err != nil {
+		return ghost.Key{}, fmt.Errorf("GHOST_IMAGES_KEY: %w", err)
+	}
+	return key, nil
 }
 
 var notInFileName = regexp.MustCompile(`[^a-z0-9.-]+`)
