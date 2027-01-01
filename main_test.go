@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -33,12 +34,21 @@ type blog struct {
 	posts []string
 	data  string
 	key   string
+	// picture is sent for every image but an original, if it is set.
+	picture []byte
+	// ollama is the address of the model server, if there is one.
+	ollama string
+	// writes counts the requests that could change the site.
+	writes atomic.Int32
 }
 
 func newBlog(t *testing.T, posts ...string) *blog {
 	t.Helper()
 	b := &blog{posts: posts, data: t.TempDir(), key: adminKey}
 	b.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			b.writes.Add(1)
+		}
 		if !strings.HasPrefix(r.URL.Path, "/ghost/") { // an image
 			if strings.HasSuffix(r.URL.Path, "_o.jpg") {
 				w.Header().Set("Content-Type", "image/jpeg")
@@ -52,6 +62,8 @@ func newBlog(t *testing.T, posts ...string) *blog {
 					content = "a red barn"
 				}
 				_, _ = io.WriteString(w, content)
+			} else if b.picture != nil {
+				_, _ = w.Write(b.picture)
 			} else {
 				w.WriteHeader(http.StatusNotFound)
 			}
@@ -63,13 +75,18 @@ func newBlog(t *testing.T, posts ...string) *blog {
 		}
 		_, _ = fmt.Fprintf(w, `{%q:[%s],"meta":{"pagination":{"total":%d,"next":null}}}`, resource, strings.Join(items, ","), len(items))
 	}))
-	t.Cleanup(b.Close)
+	t.Cleanup(func() {
+		b.Close()
+		if n := b.writes.Load(); n != 0 {
+			t.Errorf("the site got %d requests that could change it", n)
+		}
+	})
 	return b
 }
 
 func (b *blog) run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
-	env := map[string]string{"GHOST_IMAGES_URL": b.URL, "GHOST_IMAGES_KEY": b.key, "XDG_DATA_HOME": b.data, "LOCALAPPDATA": b.data}
+	env := map[string]string{"GHOST_IMAGES_URL": b.URL, "GHOST_IMAGES_KEY": b.key, "XDG_DATA_HOME": b.data, "LOCALAPPDATA": b.data, "GHOST_IMAGES_OLLAMA_URL": b.ollama}
 	var out, errs bytes.Buffer
 	code = run(t.Context(), args, func(k string) string { return env[k] }, &out, &errs)
 	return code, out.String(), errs.String()

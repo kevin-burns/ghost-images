@@ -153,9 +153,16 @@ func (it item) document(kind library.Kind) library.Document {
 	found.add(it.FeatureImage, it.FeatureImageAlt, caption, library.RoleFeature)
 	found.add(it.OGImage, "", "", library.RoleOpenGraph)
 	found.add(it.TwitterImage, "", "", library.RoleTwitter)
-	if err := found.addHTML(it.HTML); err != nil {
+	body, err := readHTML(it.HTML)
+	if err != nil {
 		d.Unread = err.Error()
 	}
+	for i := range found {
+		if found[i].Role == library.RoleFeature {
+			found[i].Context.After = body.opening()
+		}
+	}
+	found = append(found, body.uses...)
 	found.resolve(it.URL)
 	d.Images = found
 	return d

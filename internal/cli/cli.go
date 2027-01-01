@@ -17,6 +17,7 @@ import (
 
 	"github.com/kevin-burns/ghost-images/internal/audit"
 	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/ghost-images/internal/suggest"
 	"github.com/kevin-burns/ghost-images/internal/version"
 )
 
@@ -28,6 +29,9 @@ type Index interface {
 	AllUses(context.Context) ([]library.Placement, error)
 	Search(ctx context.Context, words string) ([]library.Image, error)
 	SetDecorative(ctx context.Context, imageURL string, on bool) error
+	suggest.Store
+	Setting(ctx context.Context, name string) (string, error)
+	SetSetting(ctx context.Context, name, value string) error
 	Documents(context.Context) ([]library.Document, error)
 	Close() error
 }
@@ -48,7 +52,11 @@ type App struct {
 	// Checker finds out whether an image loads.
 	Checker audit.Checker
 	// Files reads image files.
-	Files  audit.Files
+	Files audit.Files
+	// Images reads images to show to a model.
+	Images suggest.Files
+	// Model returns a model by provider and name.
+	Model  func(ctx context.Context, provider, name string) (Model, error)
 	Now    func() time.Time
 	Stdout io.Writer
 	Stderr io.Writer
@@ -63,6 +71,11 @@ Usage:
   ghost-images search <words> [--json]         find images by file name, alt text and caption
   ghost-images decorative [--undo] <image>...  mark images that need no alt text
   ghost-images decorative [--json]             list the images marked as decorative
+  ghost-images suggest [--model <model>] [--drafts] [--limit <n>] [--json]
+                                               ask a model for missing or weak alt texts
+  ghost-images suggestions [--json]            list the suggested alt texts
+  ghost-images suggestions accept <n>...       accept suggestions; reject <n>... rejects them
+  ghost-images suggestions edit <n> <text>     accept a suggestion with your own text
   ghost-images audit alt-text [--json]         list images with missing or weak alt text
   ghost-images audit social-cards [--json]     list posts whose shared link lacks its own image
   ghost-images audit broken-images [--json]    ask for every image and list those that do not load
@@ -75,7 +88,11 @@ Usage:
 Settings, from the environment:
   GHOST_IMAGES_URL   the address of the site, for example https://blog.example
   GHOST_IMAGES_KEY   a Content API key, an Admin API key or a staff access token;
-                     only refresh needs it
+                     only refresh and suggest need it
+  GHOST_IMAGES_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
+  MISTRAL_API_KEY           the key for models of Mistral
+
+<model> is ollama/<name> or mistral/<name>, and is remembered for this site.
 `
 
 // mistake is an error in the command line, as opposed to a command that failed.
@@ -111,6 +128,10 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 		return a.search(ctx, rest)
 	case "decorative":
 		return a.decorative(ctx, rest)
+	case "suggest":
+		return a.suggest(ctx, rest)
+	case "suggestions":
+		return a.suggestions(ctx, rest)
 	case "audit":
 		return a.audit(ctx, rest)
 	case "version", "--version":
@@ -480,15 +501,10 @@ func (a App) audit(ctx context.Context, args []string) error {
 }
 
 func (a App) auditAltText(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
-	uses, err := idx.AllUses(ctx)
+	report, err := altFindings(ctx, idx)
 	if err != nil {
 		return err
 	}
-	images, err := idx.Images(ctx)
-	if err != nil {
-		return err
-	}
-	report := audit.AltText(uses, images)
 	if asJSON {
 		findings := []findingJSON{}
 		for _, f := range report.Findings {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/kevin-burns/ghost-images/internal/library"
@@ -74,41 +75,128 @@ var cardRoles = map[string]library.Role{
 // imagesInHTML finds the images in a post's rendered html field. Resized copies in srcset are
 // not separate uses.
 func imagesInHTML(src string) ([]library.ImageUse, error) {
+	p, err := readHTML(src)
+	return p.uses, err
+}
+
+func readHTML(src string) (page, error) {
 	// With scripting off, the parser reads inside <noscript>, where lazy loaders put the image.
 	doc, err := html.ParseWithOptions(strings.NewReader(src), html.ParseOptionEnableScripting(false))
 	if err != nil {
-		return nil, fmt.Errorf("parse post html: %w", err)
+		return page{}, fmt.Errorf("parse post html: %w", err)
 	}
-	var found uses
-	found.walkHTML(doc, library.RoleContent, "")
-	return found, nil
+	var p page
+	p.walk(doc, library.RoleContent, "", false)
+	for i := range p.uses {
+		if p.uses[i].Role == library.RoleContent {
+			p.uses[i].Context = p.around(p.at[i])
+		}
+	}
+	return p, nil
 }
 
-func (us *uses) walkHTML(n *html.Node, role library.Role, caption string) {
+// opening returns the first passage, which is the text nearest to a feature image.
+func (p *page) opening() string {
+	for _, b := range p.passages {
+		if !b.heading {
+			return firstPart(b.text)
+		}
+	}
+	return ""
+}
+
+// page collects the images and the text of a post in reading order.
+type page struct {
+	uses     uses
+	at       []int // for each use, how many passages come before it
+	passages []passage
+}
+
+type passage struct {
+	text    string
+	heading bool
+}
+
+func (p *page) add(src, alt, caption string, role library.Role) {
+	p.uses.add(src, alt, caption, role)
+	if len(p.at) < len(p.uses) {
+		p.at = append(p.at, len(p.passages))
+	}
+}
+
+// around returns the text around a place in the page.
+func (p *page) around(at int) library.Context {
+	var c library.Context
+	before, after := p.passages[:at], p.passages[at:]
+	if len(before) > 0 && !before[len(before)-1].heading {
+		c.Before = before[len(before)-1].text
+		if r := []rune(c.Before); len(r) > maxPassage {
+			c.Before = string(r[len(r)-maxPassage:]) // the end is nearest to the image
+		}
+	}
+	for _, b := range slices.Backward(before) {
+		if b.heading {
+			c.Heading = b.text
+			break
+		}
+	}
+	if len(after) > 0 && !after[0].heading {
+		c.After = firstPart(after[0].text)
+	}
+	return c
+}
+
+func firstPart(s string) string {
+	if r := []rune(s); len(r) > maxPassage {
+		return string(r[:maxPassage])
+	}
+	return s
+}
+
+// maxPassage is in characters. It holds a long paragraph.
+const maxPassage = 1000
+
+func isHeading(n *html.Node) bool {
+	return len(n.Data) == 2 && n.Data[0] == 'h' && n.Data[1] >= '1' && n.Data[1] <= '6'
+}
+
+func isPassage(n *html.Node) bool {
+	return n.Data == "p" || n.Data == "li" || n.Data == "blockquote" || isHeading(n)
+}
+
+// walk reads n and everything in it. Inside a passage, inner ones are not passages of their own.
+func (p *page) walk(n *html.Node, role library.Role, caption string, inPassage bool) {
 	if n.Type == html.ElementNode {
 		for _, class := range strings.Fields(attr(n, "class")) {
 			if r, ok := cardRoles[class]; ok {
 				role = r
 			}
 		}
+		if role == library.RoleContent && !inPassage && isPassage(n) {
+			inPassage = true
+			if s := text(n); s != "" {
+				p.passages = append(p.passages, passage{s, isHeading(n)})
+			}
+		}
 		switch n.Data {
 		case "figure":
+			inPassage = true // its text is the caption
 			caption = figcaption(n)
 			// A video's still image is only in these attributes and a CSS background.
 			still := attr(n, "data-kg-custom-thumbnail")
 			if still == "" {
 				still = attr(n, "data-kg-thumbnail")
 			}
-			us.add(still, "", "", library.RoleCard)
+			p.add(still, "", "", library.RoleCard)
 		case "img":
-			us.add(attr(n, "src"), attr(n, "alt"), caption, role)
+			p.add(attr(n, "src"), attr(n, "alt"), caption, role)
 		default:
 			// The first version of the header card sets its image as a CSS background.
-			us.add(attr(n, "data-kg-background-image"), "", "", library.RoleCard)
+			p.add(attr(n, "data-kg-background-image"), "", "", library.RoleCard)
 		}
 	}
 	for c := range n.ChildNodes() {
-		us.walkHTML(c, role, caption)
+		p.walk(c, role, caption, inPassage)
 	}
 }
 
@@ -130,12 +218,16 @@ func figcaption(n *html.Node) string {
 	return ""
 }
 
-// text returns the text under n with runs of white space collapsed.
+// text returns the text under n with runs of white space collapsed. Lines and paragraphs are
+// kept apart.
 func text(n *html.Node) string {
 	var b strings.Builder
 	for d := range n.Descendants() {
-		if d.Type == html.TextNode {
+		switch {
+		case d.Type == html.TextNode:
 			b.WriteString(d.Data)
+		case d.Type == html.ElementNode && (d.Data == "br" || isPassage(d)):
+			b.WriteByte(' ')
 		}
 	}
 	return strings.Join(strings.Fields(b.String()), " ")

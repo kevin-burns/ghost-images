@@ -65,3 +65,26 @@ func TestSizeAndDigest(t *testing.T) {
 		t.Errorf("no server: got %v", err)
 	}
 }
+
+func TestRead(t *testing.T) {
+	files := map[string]string{"/a.png": "\x89PNG\x0D\x0A\x1A\x0A rest", "/a.svg": "<svg></svg>", "/big.png": "\x89PNG\x0D\x0A\x1A\x0A" + strings.Repeat("x", maxImage)}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		content, ok := files[r.URL.Path]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream") // the content decides
+		_, _ = w.Write([]byte(content))
+	}))
+	defer s.Close()
+	c := New()
+	if got, err := c.Read(t.Context(), s.URL+"/a.png"); err != nil || got.Type != "image/png" || string(got.Data) != files["/a.png"] {
+		t.Errorf("got %q, %v", got.Type, err)
+	}
+	for name, want := range map[string]string{"/a.svg": "only JPEG", "/big.png": "20 MB", "/none.png": "404"} {
+		if _, err := c.Read(t.Context(), s.URL+name); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}

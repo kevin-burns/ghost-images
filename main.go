@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kevin-burns/ghost-images/internal/cli"
+	"github.com/kevin-burns/ghost-images/internal/describe"
 	"github.com/kevin-burns/ghost-images/internal/ghost"
 	"github.com/kevin-burns/ghost-images/internal/index"
 	"github.com/kevin-burns/ghost-images/internal/library"
@@ -69,9 +71,24 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Storage: ghost.StorageOf,
 		Checker: web,
 		Files:   web,
-		Now:     time.Now,
-		Stdout:  stdout,
-		Stderr:  stderr,
+		Images:  web,
+		Model: func(ctx context.Context, provider, name string) (cli.Model, error) {
+			if provider == "mistral" {
+				m, err := describe.Mistral(describe.MistralURL, getenv("MISTRAL_API_KEY"), name)
+				if err != nil {
+					return nil, err
+				}
+				return m, nil
+			}
+			m, err := describe.Ollama(ctx, cmp.Or(getenv("GHOST_IMAGES_OLLAMA_URL"), "http://127.0.0.1:11434"), name)
+			if err != nil {
+				return nil, err
+			}
+			return m, nil
+		},
+		Now:    time.Now,
+		Stdout: stdout,
+		Stderr: stderr,
 	}.Run(ctx, args)
 }
 
