@@ -78,6 +78,5 @@ homebrew_casks:
       name: homebrew-tap
     skip_upload: true
 
-# The notes come from CHANGELOG.md, through .github/scripts/release_notes.sh.
-changelog:
-  disable: true
+# The notes come from CHANGELOG.md, through .github/scripts/release_notes.sh and --release-notes.
+# Do not set "changelog: disable": GoReleaser then ignores that file too, and the notes are empty.
