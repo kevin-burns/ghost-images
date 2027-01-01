@@ -1,0 +1,29 @@
+// Package library holds what ghost-images knows about the images on a site, in terms that do
+// not depend on any one CMS. Adapters such as internal/ghost translate into these types.
+package library
+
+// Role says how an image came to be on a page. Audits need it: only some images have alt text
+// that an author can set.
+type Role string
+
+const (
+	// RoleContent is an image the author placed in the text. Its alt text is the author's.
+	RoleContent Role = "content"
+	// RoleCard is an image inside a card whose alt text the CMS fixes, such as a header
+	// background or a video thumbnail. An author cannot set its alt text.
+	RoleCard Role = "card"
+	// RoleLinkPreview is an icon or thumbnail fetched from a linked page.
+	RoleLinkPreview Role = "link-preview"
+)
+
+// ImageUse is one appearance of an image in one piece of content.
+type ImageUse struct {
+	// URL identifies the original image: every resized copy of one upload has the same URL.
+	URL string
+	// Alt is empty when the alt text is missing or blank. Ghost writes alt="" for both, so
+	// they cannot be told apart.
+	Alt string
+	// Caption is plain text, without markup.
+	Caption string
+	Role    Role
+}

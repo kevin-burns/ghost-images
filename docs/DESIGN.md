@@ -22,7 +22,12 @@ Ghost's own Content and Admin APIs.
 |---|---|---|
 | The Admin API has no endpoint to list images, only `POST /admin/images/upload/` | docs.ghost.org/admin-api images page | verified from docs 2027-01-01 |
 | So the library is rebuilt by reading every post and page | follows from the row above | |
-| `feature_image_alt` can be written with `PUT /admin/posts/{id}/` | appears in the post object; writability not stated in the docs | **unverified: test against a throwaway draft before writing any write code** |
+| `feature_image_alt` can be written with `PUT /admin/posts/{id}/`; over 191 characters Ghost answers 422 and writes nothing | throwaway drafts, Ghost 6.85 | verified live 2027-01-01 |
+| Ghost's own collision check does not cover every field: with an old `updated_at`, a `lexical` change gets 409, but `feature_image_alt` and `custom_excerpt` changes are accepted | same | verified live 2027-01-01; other fields not tested |
+| `updated_at` moves on every PUT to a post that has a body, even when the value is the same. On a draft created without a body it did not move, although the new alt text was stored | same | verified live 2027-01-01; cause unknown |
+| `limit=all` returns at most 100 posts, so the crawl must page | the Admin API answered with `limit: 100` | verified live 2027-01-01 |
+| Header, signup, product, call-to-action, audio and video cards have no alt text an author can set; Ghost writes a fixed one or none | card source, TryGhost/Koenig `kg-default-nodes` | read 2027-01-01 |
+| `html` and `lexical` give the same images with the same alt text | 48 posts and pages on one site, which use image, gallery, HTML and Markdown cards | verified live 2027-01-01; other cards covered by unit tests only |
 | Apple's on-device Foundation Model accepts image input | Apple's doc page did not render for a fetch | **unknown: no Apple route in v1** |
 | The Content API is read-only (GET only) and its keys are safe to expose | docs.ghost.org/content-api | verified from docs 2027-01-01 |
 | Content API posts and pages include `html`, `feature_image`, `feature_image_alt`, `og_image`, `twitter_image` | docs.ghost.org/content-api/posts, /pages | verified from docs 2027-01-01 |
@@ -39,7 +44,7 @@ Ghost's own Content and Admin APIs.
 | 3 | image editing | out of scope; crop and format are other tools' jobs |
 | 4 | audience | all Ghost users, on Ghost(Pro) or self-hosted, so v1 depends only on Ghost's APIs |
 | 5 | writes | `plan` shows changes, `apply` makes them; nothing writes without `apply` |
-| 6 | the one constraint | writing to live posts. Before any write, keep a copy of the post; refuse the write if the post's `updated_at` changed since `plan` |
+| 6 | the one constraint | writing to live posts. Before any write, keep a copy of the post; refuse the write if the post's `updated_at` changed since `plan`. Ghost does not enforce this for alt text, so `apply` re-reads the post just before each write and compares both `updated_at` and the current value of the field it will change. An edit that lands between that read and the write can still be missed; the kept copy is the recovery |
 | 7 | models | optional. Audits run with no model. AI features appear when a provider is configured: Ollama, OpenAI-compatible, Anthropic, Gemini |
 | 8 | relation to other tools | standalone; agent skills can wrap the CLI |
 | 9 | licence | MIT |
@@ -56,7 +61,8 @@ safeguards in decision 6 exist and are tested.
 
 1. **Index**: every image in posts, pages and feature images, with caption, alt text, filename
    and every place it is used. Resized copies of one upload are collapsed into the original.
-2. **Incremental refresh**: re-crawl only posts whose `updated_at` changed.
+2. **Incremental refresh**: re-crawl only posts whose `updated_at` changed. A draft without a
+   body can change without it (see the facts table), so a full refresh stays available.
 3. **Search**: by caption, alt text, filename, credit, folder and note.
 4. **Where used**: every post, page and feature image that uses an image.
 5. **Copy card**: put a ready Ghost image card (image, caption, alt text) on the clipboard.
@@ -69,7 +75,8 @@ safeguards in decision 6 exist and are tested.
 **Audits**
 
 9. **Alt-text audit**: missing alt text, and alt text that is a filename, a copy of the caption
-   or a placeholder word. With a model configured, a suggested text the user approves.
+   or a placeholder word. Images in cards whose alt text Ghost fixes are left out, because
+   nobody can correct them. With a model configured, a suggested text the user approves.
 10. **Search by content**: with a model configured, a short description of each image, indexed
     so images can be found by what they show.
 11. **Social card coverage**: posts with no feature image, or no og or Twitter image (Ghost falls
@@ -98,11 +105,28 @@ self-hosted installs (look at ghost-purge-images first).
 - Parsing and audit rules (images out of post HTML and Lexical, alt-text quality): unit tests
   written first.
 - Admin API client: recorded responses, no live calls in the test suite.
-- The one unverified write fact: a live probe against a throwaway draft, before the write code.
+- Write behaviour of the Admin API: probed live against throwaway drafts on 2027-01-01, before any
+  write code. The results are in the facts table.
 - Model output: judged by a person on a sample, not tested automatically.
 
-## Before the first module
+## Package layout
 
-Run the software-design-rules check (clean architecture, philosophy of software design) on the
-package layout: where the Ghost client, the index, the audits and the model providers live, and
-which way the dependencies point.
+Checked on 2027-01-01 against Clean Architecture (Martin) and A Philosophy of Software Design
+(Ousterhout). Dependencies point towards `library`; packages are created when their first code is.
+
+| package | holds | may import |
+|---|---|---|
+| `internal/library` | images, their uses, how complete the crawl was; the CMS and index ports | standard library only |
+| `internal/audit` | the audit rules, pure functions over library types | `library` |
+| `internal/change` | `plan` and `apply`, the kept copy, the conflict check; the write port | `library` |
+| `internal/ghost` | the Ghost adapter: API client, card markup, Lexical, URL layout | `library`, `change` |
+| `internal/index` | the SQLite adapter | `library` |
+| `internal/describe` | the model providers, behind a port owned by the feature that calls them | `library`, `audit` |
+| `internal/web`, `internal/cli` | the two ways in; they translate and hold no rules | the use cases, never an adapter |
+| `main` | the only place that builds adapters and connects them | everything |
+
+- Reading and writing are separate ports, so read-only mode is given no object that can write.
+- Ghost's formats stay in `internal/ghost`, including which cards have a fixed alt text. The rest
+  of the code sees only a role on each image use.
+- Knowingly broken: `library` is a broad name for a core package. It is kept because it is the
+  product's own word. If it starts to collect unrelated code, split it by use case.
