@@ -75,7 +75,7 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `apply` | writes the accepted alt texts to your site |
 | `undo <n>` | takes back one write |
 | `history` | lists the writes; `history copy <n>` prints a post as it was before a write |
-| `serve` | opens [the web app](#the-web-app) in your browser; `--port <n>`, `--no-open` |
+| `serve` | starts [the web app](#the-web-app) and prints the address to open; `--port <n>` |
 
 Add `--json` to any of them but `serve` for scripts. `history copy` always prints JSON. The exit code is 0 for
 success, 1 if the command failed and 2 if the command line was wrong.
@@ -412,17 +412,16 @@ for the rest.
 ./ghost-images serve
 ```
 
-It starts a web app on your computer and opens it in your browser. It uses the same settings and
-the same local index as the commands. It cannot change your site; `plan`, `apply` and `undo` stay
-in the terminal. Ctrl-C ends it. Use `--port <n>` for a fixed port and `--no-open` to only print
-the address.
+It starts a web app on your computer and prints its address. Open that address in your browser.
+The app uses the same settings and the same local index as the commands. It cannot change your site;
+`plan`, `apply` and `undo` stay in the terminal. Ctrl-C ends it. Use `--port <n>` for a fixed port.
 
 | page | what is there |
 |---|---|
 | Library | every image, 60 to a page, with alt-text problems circled; search; filters for images that need attention, unused ones and decorative ones; a refresh button |
 | One image | the picture, its address and original, where it is used, its suggestions, and the decorative mark |
-| Audits | the five audits; broken images and duplicates run when you press Check, because they ask other servers |
-| Review alt text | one suggestion at a time next to its picture: accept, edit, reject, skip or go back, also with the keys A, R, S and B; and a list of all suggestions |
+| Audits | the five audits; broken images and duplicates run when you press their Check button, because they ask other servers |
+| Review alt text | one suggestion at a time next to its picture: accept, edit, reject, skip or go back, also with the keys A, R, S and B, and E to edit, which you can turn off; and a list of all suggestions |
 | Get suggestions | choose a model, see how many places will be asked about and who receives the images, then start |
 
 A refresh, a check or a run of suggestions goes on in the background, one at a time, also if you
@@ -441,8 +440,9 @@ from your computer. For an upload the library asks for Ghost's copy 600 pixels w
 ### Who can reach it
 
 - It listens on `127.0.0.1` only, and answers only to that exact address.
-- The address it prints holds a random token, made new at each launch. Opening it sets a cookie,
-  and a request without that cookie is refused. Do not share the address.
+- The address it prints holds a random code, made new at each launch, and every page of the app is
+  under it. A request without that code is refused. Do not share the address. The code is visible
+  in your browser history, and it stops working when the app stops.
 - Changes to the local index are refused if they come from another website.
 - No API key is sent to the browser.
 

@@ -70,7 +70,7 @@ Ghost's own Content and Admin APIs.
 | 7 | models | optional. Audits run with no model. AI features appear when a provider is configured: Ollama (local and cloud), Mistral, OpenAI, OpenRouter, Anthropic, Gemini. The user picks one; there is no default |
 | 8 | relation to other tools | standalone; agent skills can wrap the CLI |
 | 9 | licence | MIT |
-| 10 | interface | `ghost-images serve` opens a local web app, plus the CLI for scripts and agents. Bound to 127.0.0.1 only, a random token for each launch, a check against cross-site requests, assets embedded in the binary (no CDN), and no key ever sent to the browser |
+| 10 | interface | `ghost-images serve` runs a local web app and prints its address, plus the CLI for scripts and agents. Bound to 127.0.0.1 only, a random code in the address for each launch, a check against cross-site requests, assets embedded in the binary (no CDN), and no key ever sent to the browser |
 | 11 | permissions | read-only mode runs on a Content API key, so Ghost itself refuses writes. Write mode needs an Admin API key and an explicit switch; the mode band shows the current mode on every screen. Every write still goes through `plan` and `apply` |
 | 12 | look | mockups in `docs/mockups/` (open `index.html`): a photographer's contact sheet, problems circled in red, grey band for read-only, striped amber band for write mode. System fonts only. The real app starts from this HTML and CSS |
 
@@ -237,8 +237,9 @@ use cases with thin front ends on top.
 
 ## The web app
 
-Decided 2027-01-01. `ghost-images serve` starts it and opens the browser. The mockups in
-`docs/mockups` set the look. Where they differ from this section, this section counts.
+Decided 2027-01-01. `ghost-images serve` starts it and prints the address to open; it starts no other
+program. The mockups in `docs/mockups` set the look. Where they differ from this section, this
+section counts.
 
 **First version**: the library, one image, the audits and the review of alt texts. It cannot change
 the site: it is given no object that can write, and the band at the top says so. `plan`, `apply` and
@@ -249,10 +250,12 @@ no switch in the browser, and no page asks for a key.
 
 **Who can reach it**
 - It listens on 127.0.0.1 only, on a free port or the one given with `--port`.
-- Each launch makes a random token. The address that is opened holds it once; the answer sets it as
-  a cookie (`HttpOnly`, `SameSite=Strict`) and redirects to an address without it. Any request
-  without the cookie is refused. The cookie is not `Secure`: the app is plain HTTP, and Safari's
-  WebKit drops a `Secure` cookie on `http://127.0.0.1`.
+- Each launch makes a random code, and every path of the app begins with it:
+  `http://127.0.0.1:<port>/<code>/`. A request without the right code is refused, with the same
+  answer whether it is missing or wrong, and the code is compared in constant time. No link, form,
+  redirect or asset leads outside it, and it is printed nowhere but in the address. The code is
+  visible in the browser history, and it stops working when the app stops. There is no cookie:
+  Safari's WebKit drops a `Secure` cookie on `http://127.0.0.1`, and one without it was not wanted.
 - A request whose `Host` is not the exact address is refused, which stops DNS rebinding.
 - Every change is a POST, checked with `http.CrossOriginProtection`.
 - A strict Content Security Policy: scripts and styles only from the app itself, none inline. No
@@ -276,8 +279,9 @@ background, one at a time. Every page shows that one is running.
   images. Drafts are left out unless a box is ticked.
 - Closing the browser does not stop the work. Ending the program does.
 
-**Without JavaScript** everything works, with a page that reloads itself during long work. The
-script adds the live progress and the keys for reviewing.
+**Without JavaScript** everything works, with a page that reloads itself every 30 seconds during
+long work and has an Update link. The script adds the live progress and the keys for reviewing,
+which can be turned off.
 
 **One set of rules**: what the commands and the web app both need, such as the alt-text audit of an
 index, the remembered model and finding an image by name, moves out of `internal/cli` into the use
