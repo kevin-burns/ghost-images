@@ -8,8 +8,8 @@ Ghost's Admin API can upload an image but has no endpoint to list them. `ghost-i
 the list by reading your posts and pages through Ghost's own APIs, so it is meant for Ghost(Pro)
 and self-hosted sites alike.
 
-**Status: in development, no release yet.** You can build it from source and use the commands
-below. Only `apply` and `undo` can change your site, and only if you
+**Status: early, before version 1.0.** [CHANGELOG.md](CHANGELOG.md) lists what each release brings.
+Only `apply` and `undo` can change your site, and only if you
 [allow it](#changing-your-site). This list shows what exists today.
 
 - [x] Find the images in a post, from its HTML or from the editor's own format (Lexical)
@@ -27,22 +27,35 @@ below. Only `apply` and `undo` can change your site, and only if you
 - [x] Local web app: library, audits and review of alt texts
 - [ ] Replace an image
 
-## Try it
+## Install
 
-You need [Go](https://go.dev/dl/) and a key from Ghost Admin (see [What each key can
-read](#what-each-key-can-read)).
+With [Homebrew](https://brew.sh), on macOS or Linux:
 
 ```sh
-git clone https://github.com/kevin-burns/ghost-images.git
-cd ghost-images
-make build
+brew install kevin-burns/tap/ghost-images
+```
 
+With [Go](https://go.dev/dl/), on any system:
+
+```sh
+go install github.com/kevin-burns/ghost-images@latest
+```
+
+Or download the archive for your system, Windows included, from the
+[releases page](https://github.com/kevin-burns/ghost-images/releases). The macOS binaries are signed
+and notarised by Apple. macOS checks that online the first time you run one.
+
+## Try it
+
+You need a key from Ghost Admin (see [What each key can read](#what-each-key-can-read)).
+
+```sh
 export GHOST_IMAGES_URL=https://blog.example
 export GHOST_IMAGES_KEY=...        # needed to read your site; see Settings
 
-./ghost-images refresh
-./ghost-images images
-./ghost-images where-used harbour.jpg
+ghost-images refresh
+ghost-images images
+ghost-images where-used harbour.jpg
 ```
 
 `where-used` takes a file name or a full address, and shows each use with its alt text. The blog
@@ -187,8 +200,8 @@ the index, so run `refresh` first. It also reads those posts from your site agai
 
 ```sh
 ollama pull glm-5.3-flash:cloud
-./ghost-images suggest --model ollama/glm-5.3-flash:cloud --limit 5
-./ghost-images suggestions
+ghost-images suggest --model ollama/glm-5.3-flash:cloud --limit 5
+ghost-images suggestions
 ```
 
 `suggest` changes nothing on your site. Suggestions are kept in the local index. A model can be wrong, so
@@ -238,10 +251,10 @@ cannot be described, such as an SVG, does not count towards that.
 ### Reviewing
 
 ```sh
-./ghost-images suggestions                          # list them, each with a number
-./ghost-images suggestions accept 1 2
-./ghost-images suggestions reject 3
-./ghost-images suggestions edit 4 "your own text"   # accepts your text instead
+ghost-images suggestions                          # list them, each with a number
+ghost-images suggestions accept 1 2
+ghost-images suggestions reject 3
+ghost-images suggestions edit 4 "your own text"   # accepts your text instead
 ```
 
 An accepted suggestion is only recorded as accepted until you [`apply`](#changing-your-site) it.
@@ -332,10 +345,10 @@ Know these limits:
 command writes to your site, except `undo`.
 
 ```sh
-./ghost-images plan                 # show what would change
-GHOST_IMAGES_WRITE=1 ./ghost-images apply     # show it again, ask, then write
-./ghost-images history
-GHOST_IMAGES_WRITE=1 ./ghost-images undo 1    # take back write 1
+ghost-images plan                 # show what would change
+GHOST_IMAGES_WRITE=1 ghost-images apply   # show it again, ask, then write
+ghost-images history
+GHOST_IMAGES_WRITE=1 ghost-images undo 1    # take back write 1
 ```
 
 Set like this, the permission lasts for one command only.
@@ -409,7 +422,7 @@ for the rest.
 ## The web app
 
 ```sh
-./ghost-images serve
+ghost-images serve
 ```
 
 It starts a web app on your computer and prints its address. Open that address in your browser: in
@@ -460,6 +473,7 @@ You need the Go version in [go.mod](go.mod), and [golangci-lint](https://golangc
 `make lint`.
 
 ```sh
+make build              # writes ./ghost-images
 make test               # unit tests; they never call a live site
 make lint
 make precommit-install  # install the git hooks
@@ -471,7 +485,8 @@ repository, so they fail on any other clone. Skip them with
 `SKIP=private-terms,strategy-terms git commit`.
 
 Design decisions, the Ghost behaviour they rest on, and the package layout are in
-[docs/DESIGN.md](docs/DESIGN.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+[docs/DESIGN.md](docs/DESIGN.md), and the steps of a release in [docs/RELEASING.md](docs/RELEASING.md).
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Licence
 

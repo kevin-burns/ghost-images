@@ -1,0 +1,83 @@
+version: 2
+project_name: ghost-images
+
+# A pushed tag vX.Y.Z builds a draft release, through .github/workflows/release.yml.
+# The steps of a release are in docs/RELEASING.md.
+
+before:
+  hooks:
+    # The licences of the modules linked into the binary; the archives carry the file.
+    - sh .github/scripts/third_party_licenses.sh
+
+builds:
+  - id: ghost-images
+    main: .
+    binary: ghost-images
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/kevin-burns/ghost-images/internal/version.Version={{ .Version }}
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: ghost-images
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+      - CHANGELOG.md
+      - THIRD_PARTY_LICENSES
+
+# Signs and notarises the macOS binaries on the Linux runner, before they are archived. Without
+# the secrets it is off, for practice builds; the release workflow refuses to run without them.
+# A bare binary cannot carry a stapled ticket, so macOS checks online on the first run.
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      ids: [ghost-images]
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
+        key: "{{ .Env.MACOS_NOTARY_KEY }}"
+        wait: true
+        timeout: 20m # the maximum GoReleaser allows
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+release:
+  github:
+    owner: kevin-burns
+    name: ghost-images
+  # Published by hand, after a look at it.
+  draft: true
+
+# Writes the cask to dist/ only. It goes into the tap by hand, as a pull request, after the
+# release is published: until then its addresses do not work.
+homebrew_casks:
+  - name: ghost-images
+    directory: Casks
+    homepage: https://github.com/kevin-burns/ghost-images
+    description: "Image library and alt-text audit for Ghost sites, with a local web app"
+    binaries:
+      - ghost-images
+    repository:
+      owner: kevin-burns
+      name: homebrew-tap
+    skip_upload: true
+
+# The notes come from CHANGELOG.md, through .github/scripts/release_notes.sh.
+changelog:
+  disable: true

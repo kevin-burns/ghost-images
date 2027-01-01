@@ -1,6 +1,6 @@
 VERSION ?= dev
 
-.PHONY: build test test-race lint vuln secrets-scan cover cover-html tidy clean precommit-install precommit-run
+.PHONY: build test test-race lint vuln secrets-scan release-check cover cover-html tidy clean precommit-install precommit-run
 
 build:
 	go build -trimpath -ldflags "-s -w -X github.com/kevin-burns/ghost-images/internal/version.Version=$(VERSION)" -o ghost-images .
@@ -25,6 +25,11 @@ vuln:
 secrets-scan:
 	gitleaks detect --source . --config .gitleaks.toml --no-banner
 
+# Everything a release builds, into dist/. Publishes nothing.
+release-check:
+	goreleaser check
+	goreleaser release --snapshot --clean --skip=publish
+
 # Coverage gate: fails the build below the threshold.
 COVER_MIN := 70.0
 cover:
@@ -43,7 +48,7 @@ tidy:
 	go mod tidy
 
 clean:
-	rm -f ghost-images ghost-images.exe coverage.out coverage.html
+	rm -f ghost-images ghost-images.exe coverage.out coverage.html THIRD_PARTY_LICENSES
 	rm -rf dist/
 
 # Pre-commit hook runner. Prefers prek (Rust, fast) when available;
