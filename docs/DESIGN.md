@@ -43,6 +43,7 @@ Ghost's own Content and Admin APIs.
 | A card uses its own image, then the feature image, then a site-wide one, and never the other card's | `og-image` and `twitter-image` in the Ghost source | read 2027-01-01 |
 | Ghost(Pro) serves uploads from `https://storage.ghost.io/c/<id>/content/images/`, not from the site's own domain, so another host does not mean an external image | the home pages of four hosted sites | verified live 2027-01-01 |
 | Resized copies and `_o` files work at that address too | the same sites: 15 of 15 images on three of them have an `_o` file, 0 of 5 on demo.ghost.io | verified live 2027-01-01 |
+| A picture chosen in Ghost's Unsplash picker is not copied: the post stores its images.unsplash.com address, 2000 pixels wide, with the credit as caption | `UnsplashImage.tsx` and `UnsplashPlugin.tsx` in the Ghost source | read 2027-01-01, not checked live |
 | Ollama's cloud models can be used through the Ollama on your own computer, so a local address does not mean that images stay there | docs.ollama.com/cloud | verified from docs 2027-01-01 |
 | Ollama's cloud models do not support structured outputs | same | verified from docs 2027-01-01 |
 | Mistral's chat API takes images, as an address or as base64 | docs.mistral.ai, Vision | verified from docs 2027-01-01 |

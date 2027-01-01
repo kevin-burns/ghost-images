@@ -168,6 +168,9 @@ It sends no key, but each server that holds one of your images sees a request fr
 where they can change or disappear without notice. It works from the local index and asks nobody.
 Pictures in link previews are left out, because the linked page chose them.
 
+Pictures chosen with Ghost's Unsplash picker are listed too. Ghost does not copy them: the post
+links to the file on Unsplash's server.
+
 Ghost(Pro) keeps uploads on a server of its own, which many blogs share. So the place that holds
 most of your uploads is counted as yours, and uploads of another blog on that server are listed.
 
