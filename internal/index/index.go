@@ -298,8 +298,17 @@ func (x *Index) Images(ctx context.Context) ([]library.Image, error) {
 	return out, nil
 }
 
-// WhereUsed lists every use of the image at imageURL.
+// WhereUsed lists every use of the image at imageURL, by document title.
 func (x *Index) WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error) {
+	return x.placements(ctx, `WHERE i.url = ?`, imageURL)
+}
+
+// AllUses lists every use of every image, by document title and then in reading order.
+func (x *Index) AllUses(ctx context.Context) ([]library.Placement, error) {
+	return x.placements(ctx, ``)
+}
+
+func (x *Index) placements(ctx context.Context, where string, args ...any) ([]library.Placement, error) {
 	var out []library.Placement
 	err := x.each(ctx, func(r *sql.Rows) error {
 		var p library.Placement
@@ -314,7 +323,7 @@ func (x *Index) WhereUsed(ctx context.Context, imageURL string) ([]library.Place
 		return err
 	}, `SELECT d.kind, d.id, d.title, d.url, d.status, d.updated_at, d.unread, i.url, u.role, u.alt, u.caption
 		FROM images i JOIN uses u ON u.image = i.id JOIN documents d ON d.kind = u.kind AND d.id = u.document
-		WHERE i.url = ? ORDER BY d.title, d.kind, d.id, u.position`, imageURL)
+		`+where+` ORDER BY d.title, d.kind, d.id, u.position`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("find uses: %w", err)
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kevin-burns/ghost-images/internal/audit"
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/version"
 )
@@ -24,6 +25,7 @@ type Index interface {
 	library.Index
 	Coverage(context.Context) (library.Coverage, error)
 	WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error)
+	AllUses(context.Context) ([]library.Placement, error)
 	Close() error
 }
 
@@ -49,6 +51,7 @@ Usage:
   ghost-images refresh [--full] [--json]       read the site and update the local index
   ghost-images images [--unused] [--json]      list the images and how often each is used
   ghost-images where-used <image> [--json]     list the posts and pages that use an image
+  ghost-images audit alt-text [--json]         list images with missing or weak alt text
   ghost-images version
 
 <image> is an address, or a file name such as harbour.jpg.
@@ -88,6 +91,8 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 		return a.images(ctx, rest)
 	case "where-used":
 		return a.whereUsed(ctx, rest)
+	case "audit":
+		return a.audit(ctx, rest)
 	case "version", "--version":
 		return a.print(version.Version + "\n")
 	case "help", "--help", "-h":
@@ -281,15 +286,8 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 			w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 			for _, p := range places {
 				d, u := p.Document, p.Use
-				uses = append(uses, useJSON{
-					Image: u.URL, Role: string(u.Role), Alt: u.Alt, Caption: u.Caption,
-					Document: documentJSON{d.ID, string(d.Kind), d.Title, d.URL, d.Status, d.UpdatedAt},
-				})
-				title := clean(d.Title)
-				if d.Status != "published" {
-					title += " (" + clean(d.Status) + ")"
-				}
-				_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", title, roleName(u.Role), altText(u))
+				uses = append(uses, toUseJSON(p))
+				_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", title(d), roleName(u.Role), altText(u))
 			}
 			_ = w.Flush() // writing to a strings.Builder does not fail
 			if len(places) == 0 {
@@ -305,6 +303,86 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 		}
 		return a.print(b.String() + describe(cov))
 	})
+}
+
+func (a App) audit(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("audit", flag.ContinueOnError)
+	asJSON := flags.Bool("json", false, "")
+	got, done, err := a.parse(flags, args, "something to check: alt-text")
+	if done || err != nil {
+		return err
+	}
+	if got[0] != "alt-text" {
+		return mistake{fmt.Errorf("cannot audit %q; try: alt-text", got[0])}
+	}
+	return a.ask(ctx, func(idx Index, cov library.Coverage) error {
+		uses, err := idx.AllUses(ctx)
+		if err != nil {
+			return err
+		}
+		report := audit.AltText(uses)
+		if *asJSON {
+			findings := []findingJSON{}
+			for _, f := range report.Findings {
+				findings = append(findings, findingJSON{string(f.Problem), toUseJSON(f.Placement)})
+			}
+			return a.json(struct {
+				Coverage coverageJSON  `json:"coverage"`
+				Checked  int           `json:"checked"`
+				Findings []findingJSON `json:"findings"`
+			}{toJSON(cov), report.Checked, findings})
+		}
+		if len(report.Findings) == 0 {
+			return a.print(fmt.Sprintf("No problems found in %s.\n%s", places(report.Checked), describe(cov)))
+		}
+		var b strings.Builder
+		w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+		var last library.Ref
+		for i, f := range report.Findings {
+			d, u := f.Placement.Document, f.Placement.Use
+			if i == 0 || d.Ref() != last {
+				_ = w.Flush() // writing to a strings.Builder does not fail
+				if i > 0 {
+					b.WriteString("\n")
+				}
+				fmt.Fprintf(&b, "%s\n%s\n", title(d), clean(d.URL))
+				last = d.Ref()
+			}
+			_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", problemText(f), roleName(u.Role), clean(path.Base(u.URL)))
+		}
+		_ = w.Flush()
+		fmt.Fprintf(&b, "\n%d of %s need attention. %s", len(report.Findings), places(report.Checked), describe(cov))
+		return a.print(b.String())
+	})
+}
+
+func places(n int) string {
+	if n == 1 {
+		return "1 place"
+	}
+	return fmt.Sprintf("%d places", n)
+}
+
+func problemText(f audit.Finding) string {
+	alt := clean(f.Placement.Use.Alt)
+	switch f.Problem {
+	case audit.Missing:
+		return "no alt text"
+	case audit.FileName:
+		return fmt.Sprintf("a file name: %q", alt)
+	case audit.SameAsCaption:
+		return "repeats the caption"
+	case audit.Placeholder:
+		return fmt.Sprintf("says nothing: %q", alt)
+	}
+	return string(f.Problem)
+}
+
+func title(d library.Document) string {
+	if d.Status == "published" {
+		return clean(d.Title)
+	}
+	return clean(d.Title) + " (" + clean(d.Status) + ")"
 }
 
 func roleName(r library.Role) string {
@@ -327,7 +405,7 @@ func roleName(r library.Role) string {
 
 // altText describes the alt text only where an author can set it.
 func altText(u library.ImageUse) string {
-	if u.Role != library.RoleContent && u.Role != library.RoleFeature {
+	if !u.Role.HasAltText() {
 		return ""
 	}
 	if u.Alt == "" {
@@ -409,4 +487,17 @@ type useJSON struct {
 	Alt      string       `json:"alt"`
 	Caption  string       `json:"caption"`
 	Document documentJSON `json:"document"`
+}
+
+func toUseJSON(p library.Placement) useJSON {
+	d, u := p.Document, p.Use
+	return useJSON{
+		Image: u.URL, Role: string(u.Role), Alt: u.Alt, Caption: u.Caption,
+		Document: documentJSON{d.ID, string(d.Kind), d.Title, d.URL, d.Status, d.UpdatedAt},
+	}
+}
+
+type findingJSON struct {
+	Problem string `json:"problem"`
+	useJSON
 }

@@ -160,6 +160,38 @@ func decode(t *testing.T, s string, into any) {
 	}
 }
 
+func TestAuditAltText(t *testing.T) {
+	b := newBlog(t, first, second)
+	b.ok(t, "refresh")
+	out := b.ok(t, "audit", "alt-text")
+	contains(t, out, "coast", "https://blog.example/north/", "feature image", "no alt text", "harbour.jpg", "1 of 3 places", "From 2 posts")
+	if strings.Contains(out, "desk.jpg") || strings.Contains(out, "Draft two") {
+		t.Errorf("an image with good alt text is reported:\n%s", out)
+	}
+	var got struct {
+		Checked  int
+		Findings []struct {
+			Problem, Image, Role string
+			Document             struct{ ID string }
+		}
+		Coverage struct{ Documents int }
+	}
+	decode(t, b.ok(t, "audit", "alt-text", "--json"), &got)
+	if got.Checked != 3 || len(got.Findings) != 1 || got.Findings[0].Problem != "missing" || got.Findings[0].Image != harbour || got.Findings[0].Document.ID != "1" || got.Coverage.Documents != 2 {
+		t.Errorf("got %+v", got)
+	}
+
+	b.posts = []string{second}
+	b.ok(t, "refresh")
+	contains(t, b.ok(t, "audit", "alt-text"), "No problems found in 1 place")
+	contains(t, b.ok(t, "audit", "alt-text", "--json"), `"findings": []`)
+	for _, args := range [][]string{{"audit"}, {"audit", "nope"}} {
+		if code, _, errs := b.run(t, args...); code != 2 || !strings.Contains(errs, "alt-text") {
+			t.Errorf("%v: exit %d, %q", args, code, errs)
+		}
+	}
+}
+
 func TestUnused(t *testing.T) {
 	b := newBlog(t, first, second)
 	b.ok(t, "refresh")
