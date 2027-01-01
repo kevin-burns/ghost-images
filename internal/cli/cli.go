@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/kevin-burns/ghost-images/internal/audit"
+	"github.com/kevin-burns/ghost-images/internal/change"
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
 	"github.com/kevin-burns/ghost-images/internal/version"
@@ -30,6 +31,7 @@ type Index interface {
 	Search(ctx context.Context, words string) ([]library.Image, error)
 	SetDecorative(ctx context.Context, imageURL string, on bool) error
 	suggest.Store
+	change.History
 	Setting(ctx context.Context, name string) (string, error)
 	SetSetting(ctx context.Context, name, value string) error
 	Documents(context.Context) ([]library.Document, error)
@@ -56,8 +58,15 @@ type App struct {
 	// Images reads images to show to a model.
 	Images suggest.Files
 	// Model returns a model by provider and name.
-	Model  func(ctx context.Context, provider, name string) (Model, error)
+	Model func(ctx context.Context, provider, name string) (Model, error)
+	// Planner reads posts as they are stored, to plan a change. cards allows the alt text in
+	// HTML and Markdown cards to change.
+	Planner func(cards bool) (change.Reader, error)
+	// Editor is like Planner, for a command that writes. It fails unless writing is allowed.
+	Editor func(cards bool) (change.Writer, error)
 	Now    func() time.Time
+	// Stdin is where the answer to a question is read.
+	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
 }
@@ -76,6 +85,13 @@ Usage:
   ghost-images suggestions [--json]            list the suggested alt texts
   ghost-images suggestions accept <n>...       accept suggestions; reject <n>... rejects them
   ghost-images suggestions edit <n> <text>     accept a suggestion with your own text
+  ghost-images plan [--replace] [--cards] [--json]
+                                               show what apply would change
+  ghost-images apply [--replace] [--cards] [--yes] [--json]
+                                               write the accepted alt texts to your site
+  ghost-images undo <n> [--yes] [--json]       take back one write
+  ghost-images history [--json]                list the writes
+  ghost-images history copy <n>                print the post as it was before a write
   ghost-images audit alt-text [--json]         list images with missing or weak alt text
   ghost-images audit social-cards [--json]     list posts whose shared link lacks its own image
   ghost-images audit broken-images [--json]    ask for every image and list those that do not load
@@ -88,7 +104,9 @@ Usage:
 Settings, from the environment:
   GHOST_IMAGES_URL   the address of the site, for example https://blog.example
   GHOST_IMAGES_KEY   a Content API key, an Admin API key or a staff access token;
-                     only refresh and suggest need it
+                     needed by refresh, suggest, plan, apply and undo; the last
+                     three cannot use a Content API key
+  GHOST_IMAGES_WRITE  set it to 1 to allow apply and undo to change your site
   GHOST_IMAGES_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
   MISTRAL_API_KEY           the key for models of Mistral
 
@@ -132,6 +150,14 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 		return a.suggest(ctx, rest)
 	case "suggestions":
 		return a.suggestions(ctx, rest)
+	case "plan":
+		return a.plan(ctx, rest)
+	case "apply":
+		return a.apply(ctx, rest)
+	case "undo":
+		return a.undo(ctx, rest)
+	case "history":
+		return a.history(ctx, rest)
 	case "audit":
 		return a.audit(ctx, rest)
 	case "version", "--version":
