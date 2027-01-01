@@ -24,7 +24,7 @@ below. Only `apply` and `undo` can change your site, and only if you
 - [x] Audit: social cards
 - [x] Audits: broken and external images
 - [x] Write accepted alt texts to your site, and take a write back
-- [ ] Local web app
+- [x] Local web app: library, audits and review of alt texts
 - [ ] Replace an image
 
 ## Try it
@@ -38,7 +38,7 @@ cd ghost-images
 make build
 
 export GHOST_IMAGES_URL=https://blog.example
-export GHOST_IMAGES_KEY=...        # needed by refresh, suggest, plan, apply and undo
+export GHOST_IMAGES_KEY=...        # needed to read your site; see Settings
 
 ./ghost-images refresh
 ./ghost-images images
@@ -75,8 +75,9 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `apply` | writes the accepted alt texts to your site |
 | `undo <n>` | takes back one write |
 | `history` | lists the writes; `history copy <n>` prints a post as it was before a write |
+| `serve` | starts [the web app](#the-web-app) and prints the address to open; `--port <n>` |
 
-Add `--json` to any of them for scripts. `history copy` always prints JSON. The exit code is 0 for
+Add `--json` to any of them but `serve` for scripts. `history copy` always prints JSON. The exit code is 0 for
 success, 1 if the command failed and 2 if the command line was wrong.
 
 ## What counts as an image
@@ -141,7 +142,7 @@ Settings are read from the environment.
 | variable | what it is |
 |---|---|
 | `GHOST_IMAGES_URL` | the address of your site |
-| `GHOST_IMAGES_KEY` | a Content API key, an Admin API key or a staff access token; needed by `refresh`, `suggest`, `plan`, `apply` and `undo`. The last three cannot use a Content API key |
+| `GHOST_IMAGES_KEY` | a Content API key, an Admin API key or a staff access token; needed by `refresh`, `suggest`, `plan`, `apply` and `undo`, and by `serve` to read your site. `plan`, `apply` and `undo` cannot use a Content API key |
 | `GHOST_IMAGES_WRITE` | must be `1` for `apply` and `undo` to change your site |
 | `GHOST_IMAGES_OLLAMA_URL` | the address of Ollama; `http://127.0.0.1:11434` if not set |
 | `MISTRAL_API_KEY` | the key for Mistral models; never stored |
@@ -404,6 +405,54 @@ can be undone again.
 
 If an undo takes back only some of a write, `history` says "partly undone", and you can run it again
 for the rest.
+
+## The web app
+
+```sh
+./ghost-images serve
+```
+
+It starts a web app on your computer and prints its address. Open that address in your browser: in
+most terminals you can hold Cmd (on a Mac) or Ctrl and click it, or you can copy and paste it. Keep
+the terminal window open while you use the app.
+
+The app uses the same settings and the same local index as the commands. It cannot change your site;
+`plan`, `apply` and `undo` stay in the terminal. Ctrl-C ends it. Use `--port <n>` for a fixed port.
+
+The app is light or dark, as your computer is set. The switch at the top right changes that, and is
+remembered for the site.
+
+| page | what is there |
+|---|---|
+| Library | every image, 60 to a page, with alt-text problems circled; search; filters for images that need attention, unused ones and decorative ones; a refresh button |
+| One image | the picture, its address and original, where it is used, its suggestions, and the decorative mark |
+| Audits | the five audits; broken images and duplicates run when you press their Check button, because they ask other servers |
+| Review alt text | one suggestion at a time next to its picture: accept, edit, reject, skip or go back, also with the keys A, R, S and B, and E to edit, which you can turn off; and a list of all suggestions |
+| Get suggestions | choose a model, see how many places will be asked about and who receives the images, then start |
+
+A refresh, a check or a run of suggestions goes on in the background, one at a time, also if you
+close the browser. A run of suggestions shows how far it is, the file it is at, the failures and,
+after a few images, about how long is left. You can stop it, and review while it goes on. Every
+suggestion is kept as it arrives, so the next run goes on from there. The result of a check is
+kept only until the program ends.
+
+The unused filter means what `images --unused` means: in no post or page, among the images the
+index has seen. Such an image can still be a tag image, an author photo, the site logo or part of
+the theme.
+
+Your browser loads the pictures from where your posts have them, so those servers see requests
+from your computer. For an upload the library asks for Ghost's copy 600 pixels wide.
+
+### Who can reach it
+
+- It listens on `127.0.0.1` only, and answers only to that exact address.
+- The address it prints holds a random code, made new at each launch, and every page of the app is
+  under it. A request without that code is refused. Do not share the address. The code is visible
+  in your browser history, and it stops working when the app stops.
+- Changes to the local index are refused if they come from another website.
+- No API key is sent to the browser.
+
+It is plain HTTP, which never leaves your computer.
 
 ## Development
 

@@ -58,13 +58,16 @@ type App struct {
 	// Images reads images to show to a model.
 	Images suggest.Files
 	// Model returns a model by provider and name.
-	Model func(ctx context.Context, provider, name string) (Model, error)
+	Model func(ctx context.Context, provider, name string) (suggest.LocatedModel, error)
 	// Planner reads posts as they are stored, to plan a change. cards allows the alt text in
 	// HTML and Markdown cards to change.
 	Planner func(cards bool) (change.Reader, error)
 	// Editor is like Planner, for a command that writes. It fails unless writing is allowed.
 	Editor func(cards bool) (change.Writer, error)
-	Now    func() time.Time
+	// Serve runs the web app on the given port, or a free one if it is 0, until ctx ends. It
+	// calls ready once with the address to open.
+	Serve func(ctx context.Context, port int, ready func(address string)) error
+	Now   func() time.Time
 	// Stdin is where the answer to a question is read.
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -97,6 +100,7 @@ Usage:
   ghost-images audit broken-images [--json]    ask for every image and list those that do not load
   ghost-images audit external-images [--json]  list images that are on someone else's server
   ghost-images audit duplicates [--json]       list images that were uploaded more than once
+  ghost-images serve [--port <n>]             start the web app and print its address
   ghost-images version
 
 <image> is an address, or a file name such as harbour.jpg.
@@ -104,8 +108,9 @@ Usage:
 Settings, from the environment:
   GHOST_IMAGES_URL   the address of the site, for example https://blog.example
   GHOST_IMAGES_KEY   a Content API key, an Admin API key or a staff access token;
-                     needed by refresh, suggest, plan, apply and undo; the last
-                     three cannot use a Content API key
+                     needed by refresh, suggest, plan, apply and undo, and by
+                     serve to read your site; plan, apply and undo cannot use a
+                     Content API key
   GHOST_IMAGES_WRITE  set it to 1 to allow apply and undo to change your site
   GHOST_IMAGES_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
   MISTRAL_API_KEY           the key for models of Mistral
@@ -161,6 +166,8 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 		return a.history(ctx, rest)
 	case "audit":
 		return a.audit(ctx, rest)
+	case "serve":
+		return a.serve(ctx, rest)
 	case "version", "--version":
 		return a.print(version.Version + "\n")
 	case "help", "--help", "-h":
@@ -363,13 +370,7 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 
 // find returns every image that wanted can mean, and an error if there is none.
 func (a App) find(all []library.Image, wanted string, cov library.Coverage) ([]library.Image, error) {
-	upload := a.Upload(wanted)
-	var found []library.Image
-	for _, i := range all {
-		if upload == i.URL || upload == i.Original || upload == path.Base(i.URL) || upload == path.Base(i.Original) {
-			found = append(found, i)
-		}
-	}
+	found := library.Find(all, a.Upload(wanted))
 	if len(found) == 0 {
 		return nil, fmt.Errorf("no image %q in the index. %s", wanted, strings.TrimSpace(describe(cov)))
 	}
@@ -528,7 +529,7 @@ func (a App) audit(ctx context.Context, args []string) error {
 }
 
 func (a App) auditAltText(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
-	report, err := altFindings(ctx, idx)
+	report, err := audit.AltTextIn(ctx, idx)
 	if err != nil {
 		return err
 	}

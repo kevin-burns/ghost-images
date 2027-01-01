@@ -23,6 +23,8 @@ import (
 	"github.com/kevin-burns/ghost-images/internal/ghost"
 	"github.com/kevin-burns/ghost-images/internal/index"
 	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/ghost-images/internal/web"
 	"github.com/kevin-burns/ghost-images/internal/webcheck"
 )
 
@@ -35,8 +37,8 @@ func main() {
 
 // run connects the adapters. It is the only place that knows them all.
 func run(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	web := webcheck.New()
-	return cli.App{
+	files := webcheck.New()
+	app := cli.App{
 		Connect: func() (library.Source, error) {
 			key, err := apiKey(getenv)
 			if err != nil {
@@ -66,10 +68,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		},
 		Upload:  ghost.UploadURL,
 		Storage: ghost.StorageOf,
-		Checker: web,
-		Files:   web,
-		Images:  web,
-		Model: func(ctx context.Context, provider, name string) (cli.Model, error) {
+		Checker: files,
+		Files:   files,
+		Images:  files,
+		Model: func(ctx context.Context, provider, name string) (suggest.LocatedModel, error) {
 			if provider == "mistral" {
 				m, err := describe.Mistral(describe.MistralURL, getenv("MISTRAL_API_KEY"), name)
 				if err != nil {
@@ -113,7 +115,54 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		Stdin:  stdin,
 		Stdout: stdout,
 		Stderr: stderr,
-	}.Run(ctx, args)
+	}
+	app.Serve = func(ctx context.Context, port int, ready func(string)) error {
+		return web.Run(ctx, webConfig(app, getenv), port, ready)
+	}
+	return app.Run(ctx, args)
+}
+
+// webConfig gives the web app what the commands have, but nothing that can write to the site.
+func webConfig(app cli.App, getenv func(string) string) web.Config {
+	return web.Config{
+		Open: func(ctx context.Context, create bool) (web.Index, error) {
+			idx, err := app.Open(ctx, create)
+			if errors.Is(err, cli.ErrNoIndex) {
+				return nil, web.ErrNoIndex
+			}
+			if err != nil {
+				return nil, err
+			}
+			return idx, nil
+		},
+		Connect:   app.Connect,
+		Model:     app.Model,
+		Images:    app.Images,
+		Checker:   app.Checker,
+		Files:     app.Files,
+		Storage:   app.Storage,
+		Thumbnail: ghost.Thumbnail,
+		Redact:    redactor(getenv("GHOST_IMAGES_KEY"), getenv("MISTRAL_API_KEY")),
+		Now:       app.Now,
+	}
+}
+
+// redactor removes the keys from a text. The adapters do that already; this is a second guard
+// before anything reaches a browser.
+func redactor(keys ...string) func(string) string {
+	var pairs []string
+	for _, key := range keys {
+		// As ghost.ParseKey reads it: a key set from a file often ends in a line break.
+		key = strings.TrimSpace(key)
+		// An Admin API key is an id and a secret, and the secret alone is enough to sign with.
+		_, secret, _ := strings.Cut(key, ":")
+		for _, s := range []string{key, secret} {
+			if s != "" {
+				pairs = append(pairs, s, "[key]")
+			}
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace
 }
 
 func apiKey(getenv func(string) string) (ghost.Key, error) {

@@ -3,6 +3,7 @@
 package audit
 
 import (
+	"context"
 	"net/url"
 	"path"
 	"regexp"
@@ -37,6 +38,25 @@ type AltTextReport struct {
 	Findings []Finding
 	// Decorative counts the uses without alt text that are right as they are.
 	Decorative int
+}
+
+// Index is what the alt-text audit of a library reads.
+type Index interface {
+	AllUses(context.Context) ([]library.Placement, error)
+	Images(context.Context) ([]library.Image, error)
+}
+
+// AltTextIn is AltText of everything an index knows.
+func AltTextIn(ctx context.Context, idx Index) (AltTextReport, error) {
+	uses, err := idx.AllUses(ctx)
+	if err != nil {
+		return AltTextReport{}, err
+	}
+	images, err := idx.Images(ctx)
+	if err != nil {
+		return AltTextReport{}, err
+	}
+	return AltText(uses, images), nil
 }
 
 // AltText finds missing and weak alt text, in the order of the uses it is given. It reports

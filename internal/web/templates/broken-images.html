@@ -1,0 +1,10 @@
+{{define "main"}}{{with .Data}}<p><a href="{{at "/audits"}}">Audits</a> / broken images</p><h1>Broken images</h1>
+{{with .Work}}{{if .Running}}{{template "busy" .}}{{else if ne .State "done"}}{{template "ended" .}}{{end}}{{end}}
+{{if not .Done}}<p class="lede">Not checked yet. It asks for the images on their servers, which can take a while.</p>{{end}}
+{{if not $.Work}}<form method="post" action="{{at "/audits/broken-images/check"}}"><button class="btn">Check broken images{{if .Done}} again{{end}}</button></form>{{else if not $.Reload}}{{template "later" $.Work}}{{end}}
+{{if .Done}}<p class="lede" tabindex="-1" autofocus>Broken: {{.Brokens}} of {{count .Checked "image"}}. Could not be checked: {{.Unknowns}}. Checked {{when .At}}.</p>
+{{template "coverage" .Coverage}}
+{{if .Brokens}}<h2>Broken</h2>{{template "image-findings" .Broken.Items}}{{template "pager" .Broken}}{{end}}
+{{if .Unknowns}}<h2>Could not be checked, so these may be fine</h2>{{template "image-findings" .Unknown.Items}}{{template "pager" .Unknown}}{{end}}
+{{end}}
+{{end}}{{end}}

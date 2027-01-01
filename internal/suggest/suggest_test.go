@@ -258,3 +258,63 @@ func TestParseModel(t *testing.T) {
 		}
 	}
 }
+
+func TestPickIsWhatARunAsksAbout(t *testing.T) {
+	w := &world{docs: []library.Document{
+		document("1", "published", image("a.jpg"), image("a.jpg"), image("b.jpg"), image("c.jpg")),
+		document("2", "draft", image("d.jpg")),
+	}}
+	w.kept = []Suggestion{{Place: Place{w.docs[0].Ref(), up + "b.jpg", library.RoleContent}, State: Rejected}}
+	for name, tt := range map[string]struct {
+		drafts bool
+		limit  int
+		todo   int
+		left   int
+	}{
+		"published only": {todo: 2, left: 1},
+		"with drafts":    {drafts: true, todo: 3},
+		"limited":        {drafts: true, limit: 1, todo: 1},
+	} {
+		todo, left, err := Pick(t.Context(), w, Request{Findings: w.findings(), Drafts: tt.drafts, Limit: tt.limit})
+		if err != nil || len(todo) != tt.todo || left != tt.left {
+			t.Errorf("%s: %d places, %d drafts, %v", name, len(todo), left, err)
+		}
+	}
+}
+
+func TestFailuresAreToldAsTheyHappen(t *testing.T) {
+	w := &world{docs: []library.Document{document("1", "published", image("a.svg"), image("b.jpg"))}}
+	var told []string
+	r := w.run()
+	r.Progress = func(n, _ int, _ library.Placement) { told = append(told, "ask") }
+	r.Failed = func(f Failure) { told = append(told, "failed "+library.FileName(f.Placement.Use.URL)) }
+	if _, err := r.Do(t.Context(), Request{Findings: w.findings()}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ask", "failed a.svg", "ask"}; !reflect.DeepEqual(told, want) {
+		t.Errorf("got %v", told)
+	}
+}
+
+func TestAcceptAsKeepsTheAuthorOfAnUnchangedText(t *testing.T) {
+	use := library.Placement{Use: image("a.jpg")}
+	items := []Item{{Suggestion{ID: 1, Text: "Boats in a harbour", By: "test/model"}, use}}
+	for text, want := range map[string]Suggestion{
+		" Boats  in a harbour\n": {ID: 1, Text: "Boats in a harbour", By: "test/model", State: Accepted},
+		"A red boat":             {ID: 1, Text: "A red boat", By: "you", State: Accepted},
+	} {
+		d := &decisions{}
+		if _, err := AcceptAs(t.Context(), d, items, 1, text, "you"); err != nil {
+			t.Fatal(err)
+		}
+		if len(d.decided) != 1 || d.decided[0][0] != want {
+			t.Errorf("%q: got %+v", text, d.decided)
+		}
+	}
+	if _, err := AcceptAs(t.Context(), &decisions{}, items, 1, "  ", "you"); err == nil {
+		t.Error("an empty text is accepted")
+	}
+	if _, err := AcceptAs(t.Context(), &decisions{}, items, 2, "A boat", "you"); err == nil {
+		t.Error("a suggestion that does not exist is accepted")
+	}
+}

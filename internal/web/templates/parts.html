@@ -1,0 +1,37 @@
+{{define "picture"}}{{if .Src}}<img src="{{.Src}}"{{with .Full}} data-full="{{.}}"{{end}} alt="{{.Alt}}" data-name="{{.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}<span class="noimg">{{.Name}}</span>{{end}}{{end}}
+
+{{define "pager"}}{{if gt .Last 1}}<nav class="pager" aria-label="Pages">
+{{with .Previous}}<a class="btn" href="{{at .}}">Previous page</a>{{end}}
+<span>Page {{.Number}} of {{.Last}}</span>
+{{with .Next}}<a class="btn" href="{{at .}}">Next page</a>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "post"}}{{if web .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Title}}</a>{{else}}{{.Title}}{{end}}{{if ne .Status "published"}} <span class="tag">{{.Status}}</span>{{end}}{{end}}
+
+{{define "coverage"}}<p class="hint">Last refreshed {{when .RefreshedAt}}, from {{count .Documents "post and page"}}.
+{{- if .Unread}} {{.Unread}} could not be read completely, so some uses may be missing.{{end}}
+{{- if not .SeesEverything}} Read with a Content API key, which does not show drafts or hidden content. An Admin API key does.{{end}}</p>{{end}}
+
+{{define "refresh-button"}}<form method="post" action="{{at "/refresh"}}"><button class="btn">{{.}}</button></form>{{end}}
+
+{{define "busy"}}<div class="panel work" data-work data-id="{{.ID}}" data-status="{{at "/work/status"}}">
+<p><span class="busy" aria-hidden="true"></span><strong data-line>{{.Line}}</strong> <span data-left>{{.Left}}</span></p>
+<progress aria-label="{{.Name}}"></progress>
+{{template "stop" .}}
+<p class="visually-hidden" role="status" data-announce></p>
+</div>{{end}}
+
+{{define "stop"}}<form method="post" action="{{at "/work/stop"}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn">Stop</button></form>{{end}}
+
+{{define "later"}}<p class="note">{{.Name}} is going on, and the app does one thing at a time. <a href="{{at .Path}}">Show it</a>, and start this when it has ended.</p>{{end}}
+
+{{define "ended"}}<div class="panel"><p class="result" tabindex="-1" autofocus><strong>{{.Line}}</strong></p>{{range .Notes}}<p class="error">{{.}}</p>{{end}}</div>{{end}}
+
+{{define "thumbed"}}<a class="thumbed" href="{{at "/image"}}?i={{.URL}}"><span class="thumb">{{template "picture" thumb .URL}}</span><span class="address">{{base .URL}}</span></a>
+<p class="hint address">{{.URL}}</p>{{end}}
+
+{{define "image-findings"}}<ul class="list">{{range .}}<li>{{template "thumbed" .}}
+<p class="hint">{{.Detail}}</p>
+<ul>{{range .Uses}}<li>{{template "post" .Document}}, {{role .Use.Role}}</li>{{end}}</ul></li>{{end}}</ul>{{end}}
+
+{{define "image-groups"}}<ul class="list">{{range .}}<li><ul class="group">{{range .}}<li>{{template "thumbed" .}}<p class="hint">{{count .Uses "use"}}</p></li>{{end}}</ul></li>{{end}}</ul>{{end}}

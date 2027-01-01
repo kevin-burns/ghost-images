@@ -1,0 +1,13 @@
+{{define "main"}}{{with .Data}}<p><a href="{{at "/review"}}">Review alt text</a> / all</p><h1>All suggestions</h1>
+<p class="lede">{{.Counts.Open}} open, {{.Counts.Accepted}} accepted, {{.Counts.Rejected}} rejected.</p>
+{{if not .Items.Total}}<p class="note">There are no suggestions to review. <a href="{{at "/suggest"}}">Get suggestions</a> from a model.</p>{{end}}
+{{$page := .Items.Number}}<ul class="list">{{range .Items.Items}}<li id="s{{.ID}}" tabindex="-1">
+<p id="t{{.ID}}"><strong class="state {{.State}}">{{.State}}</strong> {{.Text}}</p>
+<p class="hint">{{.Placement.Document.Title}}, {{role .Role}}, <span class="address">{{base .Image}}</span>, suggested by {{.By}}</p>
+<form class="actions" method="post" action="{{at "/review/"}}{{.ID}}"><input type="hidden" name="from" value="all"><input type="hidden" name="page" value="{{$page}}"><input type="hidden" name="shown" value="{{.Text}}">
+<button class="btn" name="action" value="accept" aria-describedby="t{{.ID}}">Accept</button>
+<button class="btn" name="action" value="reject" aria-describedby="t{{.ID}}">Reject</button>
+<a class="btn" href="{{at "/review"}}?id={{.ID}}" aria-describedby="t{{.ID}}">Open</a></form></li>{{end}}</ul>
+{{template "pager" .Items}}
+<p class="hint">Nothing is changed on your site. To write the accepted texts, run <code>ghost-images plan</code>, then <code>GHOST_IMAGES_WRITE=1 ghost-images apply</code>.</p>
+{{end}}{{end}}

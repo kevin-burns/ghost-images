@@ -156,10 +156,22 @@ func findOriginals(ctx context.Context, src Source, idx Index, all bool) error {
 	failures := 0
 	var mu sync.Mutex
 	var workers sync.WaitGroup
+	var once sync.Once
+	var fault any
+	// A panic in a lookup is raised again below, where the caller can recover from it.
+	lookUp := func(u string) (original string, err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				once.Do(func() { fault = p })
+				err = errors.New("the lookup failed")
+			}
+		}()
+		return src.Original(ctx, u)
+	}
 	for range originalWorkers {
 		workers.Go(func() {
 			for u := range todo {
-				original, err := src.Original(ctx, u)
+				original, err := lookUp(u)
 				mu.Lock()
 				if err != nil {
 					failures++
@@ -183,6 +195,9 @@ func findOriginals(ctx context.Context, src Source, idx Index, all bool) error {
 	}
 	close(todo)
 	workers.Wait()
+	if fault != nil {
+		panic(fault)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

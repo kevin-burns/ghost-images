@@ -132,3 +132,17 @@ func TestBrokenStopsWhenCancelled(t *testing.T) {
 		t.Error("want an error, not a report")
 	}
 }
+
+type faulty struct{}
+
+func (faulty) Check(context.Context, string) (State, string) { panic("fault") }
+
+// A fault in one of the checks at once reaches the caller, which can then recover.
+func TestBrokenPassesAPanicToItsCaller(t *testing.T) {
+	defer func() {
+		if p := recover(); p != "fault" {
+			t.Errorf("recovered %v", p)
+		}
+	}()
+	_, _ = Broken(t.Context(), faulty{}, []library.Placement{{Use: library.ImageUse{URL: "https://b.example/a.png"}}})
+}
