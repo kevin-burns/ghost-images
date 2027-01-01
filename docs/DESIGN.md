@@ -146,9 +146,12 @@ For decisions 5, 6 and 11 and item 14. Decided 2027-01-01.
   keeps a copy first, then sends all changes to that post in one request, then checks the answer. A
   write that goes wrong stops the run. The index is refreshed at the end.
 - **Weak texts are kept** unless `--replace` is given, as in item 14.
-- **What can be changed**: the feature image, image cards and galleries. An image in an HTML or
-  Markdown card is left out with a note, because its alt text is part of text that the author wrote.
-  In the stored post only the alt text itself is replaced; every other byte is sent back as it came.
+- **What can be changed**: the feature image, image cards and galleries. In the stored post only the
+  alt text itself is replaced; every other byte is sent back as it came.
+- **HTML and Markdown cards need permission.** There the alt text is part of text that the author
+  wrote. `plan` and `apply` warn about each such image and leave it alone. With `--cards` they change its
+  alt text too, and nothing else in the card. An image whose alt text cannot be told apart safely from
+  the text around it is still left out.
 - **`undo <n>` takes back one write.** It puts the old alt texts back where the new ones are still
   there, and refuses where someone has edited them since. Other edits to the post stay. It is a write
   too: same locks, same copy, same history. The suggestions go back to the review list as open.

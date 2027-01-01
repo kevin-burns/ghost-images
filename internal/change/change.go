@@ -21,8 +21,9 @@ type Edit struct {
 // Post is a document as it is on the site now.
 type Post struct {
 	library.Document
-	// Editable are the uses whose alt text a Writer can change. Document.Images can hold more:
-	// an image in an HTML or Markdown card has no field of its own for the alt text.
+	// Editable are the uses whose alt text a Writer may change. Document.Images can hold more: in
+	// an HTML or Markdown card the alt text is part of the author's own text, so the owner must
+	// allow it first.
 	Editable []library.ImageUse
 	// Raw is what the site sent, and is kept before a change.
 	Raw []byte
