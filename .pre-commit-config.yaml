@@ -41,6 +41,14 @@ repos:
 
   - repo: local
     hooks:
+      # nolintlint checks how a suppression is written, not whether there is one.
+      - id: no-suppressions
+        name: no lint or security suppressions
+        entry: scripts/no_suppressions.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+
       # Facts about a person are not credentials, so gitleaks passes them. The term list
       # is private data and lives outside the repo; a missing list fails closed.
       - id: private-terms
