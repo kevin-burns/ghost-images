@@ -43,21 +43,84 @@ function copyButtons() {
 function review() {
   const text = document.querySelector("textarea[data-limit]");
   if (!text) return;
+  counter(text);
+  guard(text);
+  shortcuts(text);
+  reach();
+}
+
+// reach scrolls the suggestion to the top when its buttons would be below the screen. Autofocus
+// alone does not scroll to a heading that is already in view.
+function reach() {
+  const actions = document.querySelector(".review .actions");
+  if (actions.getBoundingClientRect().bottom > innerHeight) document.querySelector(".review .now").scrollIntoView();
+}
+
+function counter(text) {
   const shown = document.querySelector("[data-count]");
+  const told = document.querySelector("[data-over]");
+  let over = false;
   const count = () => {
     const n = [...text.value].length; // characters, as the server counts them
-    shown.textContent = n + " characters. ";
-    shown.className = n > Number(text.dataset.limit) ? "missing" : "";
+    const now = n > Number(text.dataset.limit);
+    shown.textContent = n + " characters. " + (now ? "Too long. " : "");
+    shown.className = now ? "missing" : "";
+    if (now !== over) told.textContent = now ? "Too long." : ""; // said once, when crossed
+    over = now;
   };
   text.addEventListener("input", count);
   count();
-  document.addEventListener("keydown", (event) => {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
-    if (event.target.closest("input, textarea, select, [contenteditable]")) return;
-    const button = document.querySelector(`[data-key="${CSS.escape(event.key.toLowerCase())}"]`);
-    if (!button) return;
+}
+
+// guard asks before a typed text is left behind. Sending the form is not leaving it.
+function guard(text) {
+  const was = text.form.elements.shown.value.replaceAll("\r\n", "\n");
+  const warn = (event) => {
+    if (text.value === was) return;
     event.preventDefault();
-    button.click();
+    event.returnValue = "";
+  };
+  window.addEventListener("beforeunload", warn);
+  text.form.addEventListener("submit", () => window.removeEventListener("beforeunload", warn));
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) window.addEventListener("beforeunload", warn);
+  });
+}
+
+function shortcuts(text) {
+  const key = "ghost-images-shortcuts";
+  const option = document.querySelector("[data-shortcuts]");
+  const box = option.querySelector("input");
+  try {
+    box.checked = localStorage.getItem(key) !== "off";
+  } catch {
+    // Without storage the choice lasts as long as the page.
+  }
+  const hints = () => {
+    for (const hint of document.querySelectorAll("kbd")) hint.hidden = !box.checked;
+  };
+  box.addEventListener("change", () => {
+    hints();
+    try {
+      localStorage.setItem(key, box.checked ? "on" : "off");
+    } catch {
+      // As above.
+    }
+  });
+  option.hidden = false;
+  hints();
+  document.addEventListener("keydown", (event) => {
+    if (!box.checked || event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+    if (event.target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) return;
+    const pressed = event.key.toLowerCase();
+    const button = document.querySelector(`[data-key="${CSS.escape(pressed)}"]`);
+    if (!button && pressed !== "e") return;
+    event.preventDefault();
+    if (button) button.click();
+    else text.focus();
+  });
+  text.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.isComposing) document.querySelector(".review h2").focus();
   });
 }
 
@@ -65,11 +128,18 @@ function review() {
 function work() {
   const panel = document.querySelector("[data-work]");
   const strip = document.querySelector("[data-strip]");
-  const id = Number((panel || strip)?.dataset.id);
+  const root = panel || strip;
+  const id = Number(root?.dataset.id);
   if (!id) return;
-  const put = (root, selector, value) => {
-    const found = root?.querySelector(selector);
+  const put = (within, selector, value) => {
+    const found = within?.querySelector(selector);
     if (found && found.textContent !== String(value)) found.textContent = value;
+  };
+  const say = (line) => {
+    put(strip, "[data-line]", line);
+    put(strip, "[data-left]", "");
+    put(panel, "[data-line]", line);
+    put(panel, "[data-left]", "");
   };
   let quarter = -1;
   let failed = -1;
@@ -99,24 +169,37 @@ function work() {
     panel.parentElement.querySelector("[data-failures-title]").hidden = !failed;
   };
 
+  // The end of the work: said once, on a page that is not reloaded for it.
+  const ended = (line) => {
+    say(line);
+    strip?.querySelector(".busy")?.remove();
+    put(document, "[data-ended]", line);
+  };
+
   const poll = async () => {
     let now;
     try {
-      const res = await fetch("/work/status", { cache: "no-store" });
-      if (!res.ok) return;
+      const res = await fetch(root.dataset.status, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
       now = await res.json();
     } catch {
-      put(strip, "[data-line]", "The app does not answer. Is ghost-images serve still running?");
-      put(panel, "[data-line]", "The app does not answer. Is ghost-images serve still running?");
+      say("The app does not answer. Is ghost-images serve still running? If it was started again, open the new address. Trying again.");
+      setTimeout(poll, 5000);
       return;
     }
-    if (now.id !== id) return;
+    // Other work has started since: this one has ended.
+    if (now.id !== id || (panel && !now.running)) {
+      if (panel) location.reload(); // the page of the work then shows how it ended
+      else ended("That work has ended.");
+      return;
+    }
+    if (!now.running) {
+      ended(now.line);
+      return;
+    }
     put(strip, "[data-line]", now.line);
+    put(strip, "[data-left]", now.left);
     if (panel) {
-      if (!now.running) {
-        location.reload(); // the page of the work now shows how it ended
-        return;
-      }
       // The first count replaces the bar that only says "busy".
       const bar = panel.querySelector("progress");
       if (now.total && bar) {
@@ -132,9 +215,6 @@ function work() {
       put(panel, "[data-failed]", now.failed);
       failures(now);
       announce(now);
-    } else if (!now.running) {
-      strip.querySelector(".busy")?.remove();
-      return;
     }
     setTimeout(poll, 1500);
   };

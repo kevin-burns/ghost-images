@@ -1,3 +1,4 @@
 {{define "main"}}<h1>That did not work</h1>
-<p class="error" role="alert">{{.Data}}</p>
-<p><a href="/">Back to the library</a></p>{{end}}
+<p class="error" role="alert">{{.Data.Reason}}</p>
+{{if .Data.Busy}}{{with .Work}}<p><a href="{{at .Path}}">Show {{lower .Name}}</a></p>{{template "stop" .}}{{end}}{{end}}
+<p><a href="{{at "/"}}">Back to the library</a></p>{{end}}

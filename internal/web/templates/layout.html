@@ -4,23 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}} · ghost-images</title>
-<link rel="stylesheet" href="/assets/app.css">
-<script src="/assets/app.js"></script>
-{{if .Reload}}<noscript><meta http-equiv="refresh" content="3"></noscript>{{end}}
+<link rel="stylesheet" href="{{at "/assets/app.css"}}">
+<script src="{{at "/assets/app.js"}}"></script>
+{{if .Reload}}<noscript><meta http-equiv="refresh" content="30"></noscript>{{end}}
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
+<div class="top">
 <div class="mode"><strong>Read-only</strong> <span class="key">This app cannot change anything on your site.</span></div>
+{{with .Work}}<div class="strip" data-strip data-id="{{.ID}}" data-status="{{at "/work/status"}}"><span class="busy" aria-hidden="true"></span><span data-line>{{.Line}}</span> <span data-left>{{.Left}}</span> <a href="{{at .Path}}">Show</a></div>
+<p class="visually-hidden" role="status" data-ended></p>{{end}}
+</div>
 <header class="app">
 <p class="site">{{with .Site}}{{.}} <span>on ghost-images</span>{{else}}ghost-images{{end}}</p>
 <nav class="tabs" aria-label="Sections">
-<a href="/"{{if eq .Tab "library"}} aria-current="page"{{end}}>Library</a>
-<a href="/audits"{{if eq .Tab "audits"}} aria-current="page"{{end}}>Audits</a>
-<a href="/review"{{if eq .Tab "review"}} aria-current="page"{{end}}>Review alt text</a>
+<a href="{{at "/"}}"{{if eq .Tab "library"}} aria-current="page"{{end}}>Library</a>
+<a href="{{at "/audits"}}"{{if eq .Tab "audits"}} aria-current="page"{{end}}>Audits</a>
+<a href="{{at "/review"}}"{{if eq .Tab "review"}} aria-current="page"{{end}}>Review alt text</a>
 </nav>
 </header>
-{{with .Work}}<div class="strip" data-strip data-id="{{.ID}}"><span class="busy" aria-hidden="true"></span><span data-line>{{.Line}}</span> <a href="{{.Path}}">Show</a></div>{{end}}
 <main id="main" tabindex="-1">
+{{if .Reload}}<noscript><p class="note">This page updates every 30 seconds. <a href="{{at .Work.Path}}">Update</a> now.</p></noscript>{{end}}
 {{block "main" .}}{{end}}
 </main>
 </body>

@@ -42,5 +42,5 @@ func (s *Server) stopWork(w http.ResponseWriter, r *http.Request) {
 	if st, ok := s.jobs.current(); ok {
 		to = st.Path()
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	http.Redirect(w, r, s.prefix+to, http.StatusSeeOther)
 }

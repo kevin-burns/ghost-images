@@ -145,7 +145,7 @@ func (s *Server) libraryPage(r *http.Request) (answer, error) {
 	frames := paged[frame]{First: page.First, Total: page.Total, Number: page.Number, Last: page.Last, Previous: page.Previous, Next: page.Next}
 	for n, i := range page.Items {
 		frames.Items = append(frames.Items, frame{
-			Number: fmt.Sprintf("%02dA", page.First+n), Link: imagePath(i.URL),
+			Number: fmt.Sprintf("%02dA", page.First+n), Link: imagePath(i.URL, r.URL.Query()),
 			Picture: s.picture(i.URL, alts[i.URL], true), Uses: i.Uses, Mark: marked[i.URL], Decorative: i.Decorative,
 		})
 	}
@@ -165,7 +165,18 @@ type suggestion struct {
 	Link string
 }
 
+// usedAs tells two uses apart: one post can have an image twice, with different texts.
+type usedAs struct {
+	place        suggest.Place
+	alt, caption string
+}
+
+func useOf(p library.Placement) usedAs { return usedAs{suggest.PlaceOf(p), p.Use.Alt, p.Use.Caption} }
+
 type imageData struct {
+	// Back is the library as it was left, and Kept what of it the forms of the page keep.
+	Back        string
+	Kept        map[string]string
 	Image       library.Image
 	Picture     picture
 	Uses        []use
@@ -209,15 +220,20 @@ func (s *Server) imagePage(r *http.Request) (answer, error) {
 		return answer{}, err
 	}
 	data := imageData{Image: image, Picture: s.picture(image.URL, altTexts(places)[image.URL], false)}
-	problems := map[suggest.Place]audit.Problem{}
+	from := fromLibrary(r.URL.Query())
+	data.Back, data.Kept = (&url.URL{Path: "/", RawQuery: from.Encode()}).String(), map[string]string{}
+	for name := range from {
+		data.Kept[name] = from.Get(name)
+	}
+	problems := map[usedAs]audit.Problem{}
 	for _, f := range report.Findings {
 		if f.Placement.Use.URL == image.URL {
-			problems[suggest.PlaceOf(f.Placement)] = f.Problem
+			problems[useOf(f.Placement)] = f.Problem
 		}
 	}
 	for _, p := range places {
 		u := use{Place: p}
-		if problem, ok := problems[suggest.PlaceOf(p)]; ok && p.Use.Role.HasAltText() {
+		if problem, ok := problems[useOf(p)]; ok && p.Use.Role.HasAltText() {
 			u.Problem = mark(problem)
 		}
 		data.Uses = append(data.Uses, u)
@@ -246,5 +262,5 @@ func (s *Server) markDecorative(r *http.Request) (answer, error) {
 	if err := idx.SetDecorative(r.Context(), image.URL, r.PostForm.Get("on") == "1"); err != nil {
 		return answer{}, err
 	}
-	return goTo(imagePath(image.URL)), nil
+	return goTo(imagePath(image.URL, r.PostForm)), nil
 }

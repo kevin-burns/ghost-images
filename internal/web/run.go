@@ -22,19 +22,15 @@ const (
 )
 
 // Run serves the app on 127.0.0.1, on the given port or a free one if it is 0, until ctx ends.
-// It calls ready once with the address to open, which holds the token of this launch.
+// It calls ready once with the address to open, which holds the code of this launch.
 func Run(ctx context.Context, cfg Config, port int, ready func(address string)) (err error) {
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
 	host := listener.Addr().String()
-	_, used, err := net.SplitHostPort(host)
-	if err != nil {
-		return errors.Join(err, listener.Close())
-	}
-	token := rand.Text()
-	s, err := New(ctx, cfg, host, used, token)
+	code := rand.Text()
+	s, err := newServer(ctx, cfg, host, code)
 	if err != nil {
 		return errors.Join(err, listener.Close())
 	}
@@ -53,7 +49,7 @@ func Run(ctx context.Context, cfg Config, port int, ready func(address string)) 
 	}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
-	ready("http://" + host + "/?token=" + token)
+	ready("http://" + host + "/" + code + "/")
 	select {
 	case err := <-served:
 		return err

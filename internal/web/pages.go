@@ -18,10 +18,19 @@ import (
 //go:embed templates
 var templates embed.FS
 
-// pages are the templates of each page, inside the layout they share.
-var pages = func() map[string]*template.Template {
+// parsePages reads the templates of each page, inside the layout they share.
+func (s *Server) parsePages() map[string]*template.Template {
 	funcs := template.FuncMap{
 		"web": webAddress, "role": roleName, "count": count, "when": when, "base": library.FileName,
+		"lower": strings.ToLower, "middle": middle,
+		// at is the address of a path of the app. Every link, form and asset goes through it.
+		"at": func(path string) string { return s.prefix + path },
+		// thumb is a small picture to stand beside the name of the image.
+		"thumb": func(address string) picture {
+			p := s.picture(address, "", true)
+			p.Alt = ""
+			return p
+		},
 		// last is the number of the last of n entries that begin at first.
 		"last": func(first, n int) int { return first + n - 1 },
 	}
@@ -32,7 +41,7 @@ var pages = func() map[string]*template.Template {
 		out[name] = template.Must(template.Must(base.Clone()).ParseFS(templates, "templates/"+name+".html"))
 	}
 	return out
-}()
+}
 
 // view is what every page has, and the Data of its own.
 type view struct {
@@ -87,11 +96,17 @@ func (s *Server) page(handle func(*http.Request) (answer, error)) http.HandlerFu
 			a = s.failure(r, err)
 		}
 		if a.goTo != "" {
-			http.Redirect(w, r, a.goTo, http.StatusSeeOther)
+			http.Redirect(w, r, s.prefix+a.goTo, http.StatusSeeOther)
 			return
 		}
 		s.render(w, r, a)
 	}
+}
+
+type errorData struct {
+	Reason string
+	// Busy is set if other work is in the way.
+	Busy bool
 }
 
 // failure is the page for an error.
@@ -100,7 +115,8 @@ func (s *Server) failure(r *http.Request, err error) answer {
 	if p, ok := errors.AsType[problem](err); ok {
 		code = p.code
 	}
-	if _, ok := errors.AsType[busyError](err); ok {
+	_, busy := errors.AsType[busyError](err)
+	if busy {
 		code = http.StatusConflict
 	}
 	if errors.Is(err, errUnread) {
@@ -113,7 +129,7 @@ func (s *Server) failure(r *http.Request, err error) answer {
 		a.code = code
 		return a
 	}
-	a := show("error", "That did not work", "", s.reason(err))
+	a := show("error", "That did not work", "", errorData{s.reason(err), busy})
 	a.code = code
 	return a
 }
@@ -131,7 +147,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, a answer) {
 		}
 	}
 	var out bytes.Buffer
-	if err := pages[a.page].Execute(&out, a.view); err != nil {
+	if err := s.pages[a.page].Execute(&out, a.view); err != nil {
 		http.Error(w, "The page cannot be shown: "+s.reason(err), http.StatusInternalServerError)
 		return
 	}
@@ -224,7 +240,35 @@ func webAddress(address string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-func imagePath(imageURL string) string { return "/image?i=" + url.QueryEscape(imageURL) }
+// fromLibrary is what an image page keeps of the library it was opened from.
+func fromLibrary(v url.Values) url.Values {
+	kept := url.Values{}
+	for _, name := range []string{"filter", "q", "page"} {
+		if value := v.Get(name); value != "" {
+			kept.Set(name, value)
+		}
+	}
+	return kept
+}
+
+func imagePath(imageURL string, from url.Values) string {
+	q := fromLibrary(from)
+	q.Set("i", imageURL)
+	return "/image?" + q.Encode()
+}
+
+// nameParts are the start of a long name, which may be cut short, and its end, which tells
+// the files of a camera apart.
+type nameParts struct{ Head, Tail string }
+
+func middle(name string) nameParts {
+	const tail = 10
+	r := []rune(name)
+	if len(r) <= tail {
+		return nameParts{Tail: name}
+	}
+	return nameParts{string(r[:len(r)-tail]), string(r[len(r)-tail:])}
+}
 
 func roleName(r library.Role) string {
 	switch r {

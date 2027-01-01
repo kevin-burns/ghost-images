@@ -1,7 +1,7 @@
 {{define "main"}}{{with .Data}}<h1>Get suggestions</h1>
 <p class="lede">A model looks at each image whose alt text is missing or weak, and suggests a text for you to review.</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-<form class="panel narrow" method="get" action="/suggest/confirm">
+<form class="panel narrow" method="get" action="{{at "/suggest/confirm"}}">
 <label for="model">Model</label>
 <input id="model" type="text" name="model" value="{{.Model}}" required autocomplete="off" spellcheck="false" aria-describedby="model-hint">
 <p class="hint" id="model-hint">As ollama/name or mistral/name, for example ollama/gemma4:12b-mlx or mistral/zai-glm-5-3-flash.</p>

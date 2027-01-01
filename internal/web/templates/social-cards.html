@@ -1,4 +1,4 @@
-{{define "main"}}{{with .Data}}<p><a href="/audits">Audits</a> / social cards</p><h1>Social cards</h1>
+{{define "main"}}{{with .Data}}<p><a href="{{at "/audits"}}">Audits</a> / social cards</p><h1>Social cards</h1>
 <p class="lede">{{len .Cards.Findings}} of {{count .Cards.Checked "post and page"}} need attention. {{.Cards.FeatureImage}} use their feature image for both cards, which works.</p>
 {{template "coverage" .Coverage}}
 <ul class="list">{{range .CardList.Items}}<li><h2>{{template "post" .Document}}</h2>
@@ -6,4 +6,4 @@
 <dl class="fields"><dt>Facebook card</dt><dd>{{template "card" .Facebook}}</dd><dt>X card</dt><dd>{{template "card" .X}}</dd></dl></li>{{end}}</ul>
 {{template "pager" .CardList}}
 {{end}}{{end}}
-{{define "card"}}{{if .}}<a class="address" href="/image?i={{.}}">{{base .}}</a>{{else}}no image of its own; Ghost shows the site-wide one, if there is one{{end}}{{end}}
+{{define "card"}}{{if .}}<a class="address" href="{{at "/image"}}?i={{.}}">{{base .}}</a>{{else}}no image of its own; Ghost shows the site-wide one, if there is one{{end}}{{end}}

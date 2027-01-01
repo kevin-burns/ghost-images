@@ -8,8 +8,11 @@ import (
 	"crypto/subtle"
 	"embed"
 	"errors"
+	"html/template"
 	"io/fs"
 	"net/http"
+	"path"
+	"strings"
 	"sync"
 	"time"
 
@@ -70,31 +73,38 @@ const (
 //go:embed assets
 var assets embed.FS
 
-// Server serves the app to the one browser that has the token.
+// Server serves the app to who has the code of this launch.
 type Server struct {
 	cfg Config
-	// host is the only Host that is answered, and cookie names the cookie, which has the port
-	// in it because cookies are shared between the ports of one host.
-	host, cookie, token string
-	handler             http.Handler
-	jobs                *jobs
-	checks              checks
+	// host is the only Host that is answered. Every path of the app starts with prefix, which
+	// is "/" and the code.
+	host, prefix string
+	pages        map[string]*template.Template
+	handler      http.Handler
+	jobs         *jobs
+	checks       checks
 
 	mu    sync.Mutex // guards index
 	index Index
 }
 
-// New prepares the app to be served at host, such as 127.0.0.1:4242. Work that it starts ends
-// with ctx.
-func New(ctx context.Context, cfg Config, host, port, token string) (*Server, error) {
+// newServer prepares the app to be served at host, such as 127.0.0.1:4242, under the code.
+// Work that it starts ends with ctx.
+func newServer(ctx context.Context, cfg Config, host, code string) (*Server, error) {
 	files, err := fs.Sub(assets, "assets")
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, host: host, cookie: "ghost-images-" + port, token: token, jobs: newJobs(ctx, cfg.Now)}
+	s := &Server{cfg: cfg, host: host, prefix: "/" + code, jobs: newJobs(ctx, cfg.Now)}
+	s.pages = s.parsePages()
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(files)))
+	// Each file has its own route, so that there is no listing and no path from a request.
+	for _, name := range []string{"app.css", "app.js"} {
+		mux.HandleFunc("GET /assets/"+name, func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFileFS(w, r, files, name)
+		})
+	}
 	mux.HandleFunc("GET /{$}", s.page(s.libraryPage))
 	mux.HandleFunc("GET /image", s.page(s.imagePage))
 	mux.HandleFunc("POST /image/decorative", s.page(s.markDecorative))
@@ -112,48 +122,49 @@ func New(ctx context.Context, cfg Config, host, port, token string) (*Server, er
 	mux.HandleFunc("GET /suggest/run", s.page(s.runPage))
 	mux.HandleFunc("GET /work/status", s.workStatus)
 	mux.HandleFunc("POST /work/stop", s.stopWork)
-	s.handler = http.NewCrossOriginProtection().Handler(mux)
+	s.handler = http.StripPrefix(s.prefix, http.NewCrossOriginProtection().Handler(mux))
 	return s, nil
 }
 
-// ServeHTTP answers only the exact address, and only with the token of this launch.
+// ServeHTTP answers only the exact address, and only under the code of this launch.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", policy)
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-store")
-	if r.Host != s.host { // stops a name that was made to point at this computer
+	if !s.isHost(r.Host) { // stops a name that was made to point at this computer
 		http.Error(w, "This is not the address of the app.", http.StatusForbidden)
 		return
 	}
-	if r.Method == http.MethodGet && r.URL.Query().Has("token") {
-		if !s.knows(r.URL.Query().Get("token")) {
-			refuse(w)
-			return
-		}
-		// Without Secure: the app is plain HTTP on this computer only, and Safari drops a Secure
-		// cookie there. It is written as a header because gosec G124 accepts nothing but a
-		// Secure http.Cookie.
-		w.Header().Set("Set-Cookie", s.cookie+"="+s.token+"; Path=/; HttpOnly; SameSite=Strict")
-		// Always to the front page: a path from the request could name another server.
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+	code, rest, slash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if !s.knows(code) { // a missing code and a wrong one get the same answer
+		http.Error(w, "Open the app with the address that ghost-images serve printed.", http.StatusForbidden)
 		return
 	}
-	if c, err := r.Cookie(s.cookie); err != nil || !s.knows(c.Value) {
-		refuse(w)
+	if !slash {
+		http.Redirect(w, r, s.prefix+"/", http.StatusSeeOther)
+		return
+	}
+	// The mux answers a path that is not tidy with a redirect that leaves out the code.
+	if rest != "" && path.Clean("/"+rest) != "/"+strings.TrimSuffix(rest, "/") {
+		http.NotFound(w, r)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
 	s.handler.ServeHTTP(w, r)
 }
 
-func (s *Server) knows(token string) bool {
-	return subtle.ConstantTimeCompare([]byte(token), []byte(s.token)) == 1
+// isHost reports whether a Host header names the app. A browser leaves port 80 out of it.
+func (s *Server) isHost(host string) bool {
+	if short, ok := strings.CutSuffix(s.host, ":80"); ok && host == short {
+		return true
+	}
+	return host == s.host
 }
 
-func refuse(w http.ResponseWriter) {
-	http.Error(w, "Open the app with the address that ghost-images serve printed.", http.StatusForbidden)
+func (s *Server) knows(code string) bool {
+	return subtle.ConstantTimeCompare([]byte("/"+code), []byte(s.prefix)) == 1
 }
 
 // open returns the index. It is opened once, and kept until Close.

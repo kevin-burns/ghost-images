@@ -2,11 +2,14 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/kevin-burns/ghost-images/internal/audit"
+	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
 )
 
@@ -58,10 +61,12 @@ type reviewData struct {
 	Counts counts
 	Total  int
 	// Item is the suggestion shown, or nil if there is none to show.
-	Item       *suggest.Item
-	Picture    picture
-	Text       string
-	Error      string
+	Item    *suggest.Item
+	Picture picture
+	Text    string
+	Error   string
+	// Said is what was decided just before.
+	Said       string
 	Limit      int
 	Back, Skip string
 }
@@ -111,7 +116,49 @@ func (s *Server) reviewPage(r *http.Request) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	return show("review", "Review alt text", "review", data), nil
+	if done, err := strconv.ParseInt(r.URL.Query().Get("done"), 10, 64); err == nil {
+		data.Said = said(items, done)
+	}
+	return reviewAnswer(data), nil
+}
+
+func reviewAnswer(data reviewData) answer {
+	title := "Review alt text"
+	if data.Item != nil {
+		title = "Review " + data.Picture.Name
+	}
+	return show("review", title, "review", data)
+}
+
+// said is what became of a suggestion, or "" while it is open.
+func said(items []suggest.Item, id int64) string {
+	n := position(items, id)
+	if n < 0 {
+		return ""
+	}
+	name := library.FileName(items[n].Image)
+	switch items[n].State {
+	case suggest.Accepted:
+		return "Accepted " + name + "."
+	case suggest.Rejected:
+		return "Rejected " + name + "."
+	}
+	return ""
+}
+
+// lines gives a text the line ends it is stored with. A form sends them the other way.
+func lines(text string) string { return strings.ReplaceAll(text, "\r\n", "\n") }
+
+// again is the review page once more, with the reason and what was typed.
+func (s *Server) again(items []suggest.Item, id int64, code int, typed string, reason error) (answer, error) {
+	data, err := s.review(items, id)
+	if err != nil {
+		return answer{}, err
+	}
+	data.Text, data.Error = typed, s.reason(reason)
+	a := reviewAnswer(data)
+	a.code = code
+	return a, nil
 }
 
 func (s *Server) suggestionsPage(r *http.Request) (answer, error) {
@@ -145,22 +192,23 @@ func (s *Server) decide(r *http.Request) (answer, error) {
 	if err != nil || n < 0 {
 		return answer{}, notFound("There is no such suggestion.")
 	}
-	text := r.PostForm.Get("text")
-	switch action := r.PostForm.Get("action"); {
+	text, action := r.PostForm.Get("text"), r.PostForm.Get("action")
+	// What is accepted must be what the page showed: the text can have changed since.
+	stored, shown := items[n].Text, lines(r.PostForm.Get("shown"))
+	if (action == "accept" || action == "edit") && (r.PostForm.Has("shown") || r.PostForm.Has("text")) && shown != lines(stored) {
+		if !r.PostForm.Has("text") || lines(text) == shown {
+			text = stored // nothing was typed, so the current text is offered
+		}
+		return s.again(items, id, http.StatusConflict, text,
+			fmt.Errorf("the text changed while this page was open. It now reads “%s”. Check it, and accept again", stored))
+	}
+	switch {
 	case action == "reject":
 		_, err = suggest.Reject(ctx, idx, items, []int64{id})
 	case (action == "accept" || action == "edit") && r.PostForm.Has("text"):
 		// A text that was changed is not thrown away, whichever of the two was pressed.
 		if _, err = suggest.AcceptAs(ctx, idx, items, id, text, "you"); err != nil {
-			// The page again, with the reason and what was typed.
-			data, dataErr := s.review(items, id)
-			if dataErr != nil {
-				return answer{}, dataErr
-			}
-			data.Text, data.Error = text, s.reason(err)
-			a := show("review", "Review alt text", "review", data)
-			a.code = http.StatusUnprocessableEntity
-			return a, nil
+			return s.again(items, id, http.StatusUnprocessableEntity, text, err)
 		}
 	case action == "accept":
 		_, err = suggest.Accept(ctx, idx, items, []int64{id})
@@ -171,14 +219,16 @@ func (s *Server) decide(r *http.Request) (answer, error) {
 		return answer{}, err
 	}
 	if r.PostForm.Get("from") == "all" {
+		to := "/review/all"
 		page, _ := strconv.Atoi(r.PostForm.Get("page")) // anything else means the first page
 		if page > 1 {
-			return goTo("/review/all?page=" + strconv.Itoa(page)), nil
+			to += "?page=" + strconv.Itoa(page)
 		}
-		return goTo("/review/all"), nil
+		return goTo(to + "#s" + strconv.FormatInt(id, 10)), nil // back to where the decision was made
 	}
+	done := "done=" + strconv.FormatInt(id, 10)
 	if next := nextOpen(items, n); next != nil {
-		return goTo(reviewPath(next.ID)), nil
+		return goTo(reviewPath(next.ID) + "&" + done), nil
 	}
-	return goTo("/review"), nil
+	return goTo("/review?" + done), nil
 }
