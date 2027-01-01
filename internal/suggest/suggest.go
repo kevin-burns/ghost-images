@@ -109,24 +109,25 @@ type Run struct {
 	Now    func() time.Time
 	// Progress is called before each question, if it is set.
 	Progress func(n, of int, p library.Placement)
+	// Failed is called for each place that gets no suggestion, as it happens, if it is set.
+	Failed func(Failure)
 }
 
 // maxFailures of the model in a row mean that the cause is not the image.
 const maxFailures = 3
 
-// Do asks the model about each place that has no suggestion yet, whatever was decided about it.
-// Every answer is kept at once, so that nothing is lost or paid for twice if a run is cut short.
-func (r Run) Do(ctx context.Context, req Request) (Result, error) {
-	var res Result
-	known, err := r.Store.Suggestions(ctx)
+// Pick returns the places that a run of req asks about: those without a suggestion, whatever was
+// decided about it, and of published documents unless drafts are asked for. It also counts the
+// places left out as drafts.
+func Pick(ctx context.Context, store Store, req Request) (todo []library.Placement, drafts int, err error) {
+	known, err := store.Suggestions(ctx)
 	if err != nil {
-		return res, err
+		return nil, 0, err
 	}
 	done := map[Place]bool{}
 	for _, s := range known {
 		done[s.Place] = true
 	}
-	var todo []library.Placement
 	for _, f := range req.Findings {
 		place := PlaceOf(f.Placement)
 		if done[place] {
@@ -134,13 +135,25 @@ func (r Run) Do(ctx context.Context, req Request) (Result, error) {
 		}
 		done[place] = true // the same image twice in one document is one place
 		if f.Placement.Document.Status != "published" && !req.Drafts {
-			res.Drafts++
+			drafts++
 			continue
 		}
 		if req.Limit == 0 || len(todo) < req.Limit {
 			todo = append(todo, f.Placement)
 		}
 	}
+	return todo, drafts, nil
+}
+
+// Do asks the model about each place that Pick returns.
+// Every answer is kept at once, so that nothing is lost or paid for twice if a run is cut short.
+func (r Run) Do(ctx context.Context, req Request) (Result, error) {
+	var res Result
+	todo, drafts, err := Pick(ctx, r.Store, req)
+	if err != nil {
+		return res, err
+	}
+	res.Drafts = drafts
 	if len(todo) == 0 {
 		return res, nil
 	}
@@ -168,7 +181,11 @@ func (r Run) Do(ctx context.Context, req Request) (Result, error) {
 			return res, ctx.Err()
 		}
 		if err != nil {
-			res.Failures = append(res.Failures, Failure{p, err})
+			failure := Failure{p, err}
+			res.Failures = append(res.Failures, failure)
+			if r.Failed != nil {
+				r.Failed(failure)
+			}
 			if asked {
 				inARow++
 			}
@@ -381,6 +398,17 @@ func Edit(ctx context.Context, store Store, items []Item, id int64, text, by str
 		i.Text, i.By, i.State = text, by, Accepted
 		return Check(i.Placement.Use, text)
 	})
+}
+
+// AcceptAs accepts a suggestion with the text that the owner saw and may have changed. Only a
+// changed text makes by its author.
+func AcceptAs(ctx context.Context, store Store, items []Item, id int64, text, by string) ([]Item, error) {
+	for _, i := range items {
+		if i.ID == id && i.Text == oneLine(text) {
+			return Accept(ctx, store, items, []int64{id})
+		}
+	}
+	return Edit(ctx, store, items, id, text, by)
 }
 
 func decide(ctx context.Context, store Store, items []Item, ids []int64, change func(*Item) error) ([]Item, error) {

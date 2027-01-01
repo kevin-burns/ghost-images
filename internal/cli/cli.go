@@ -58,7 +58,7 @@ type App struct {
 	// Images reads images to show to a model.
 	Images suggest.Files
 	// Model returns a model by provider and name.
-	Model func(ctx context.Context, provider, name string) (Model, error)
+	Model func(ctx context.Context, provider, name string) (suggest.LocatedModel, error)
 	// Planner reads posts as they are stored, to plan a change. cards allows the alt text in
 	// HTML and Markdown cards to change.
 	Planner func(cards bool) (change.Reader, error)
@@ -363,13 +363,7 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 
 // find returns every image that wanted can mean, and an error if there is none.
 func (a App) find(all []library.Image, wanted string, cov library.Coverage) ([]library.Image, error) {
-	upload := a.Upload(wanted)
-	var found []library.Image
-	for _, i := range all {
-		if upload == i.URL || upload == i.Original || upload == path.Base(i.URL) || upload == path.Base(i.Original) {
-			found = append(found, i)
-		}
-	}
+	found := library.Find(all, a.Upload(wanted))
 	if len(found) == 0 {
 		return nil, fmt.Errorf("no image %q in the index. %s", wanted, strings.TrimSpace(describe(cov)))
 	}
@@ -528,7 +522,7 @@ func (a App) audit(ctx context.Context, args []string) error {
 }
 
 func (a App) auditAltText(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
-	report, err := altFindings(ctx, idx)
+	report, err := audit.AltTextIn(ctx, idx)
 	if err != nil {
 		return err
 	}

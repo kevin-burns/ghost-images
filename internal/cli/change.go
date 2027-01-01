@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kevin-burns/ghost-images/internal/audit"
 	"github.com/kevin-burns/ghost-images/internal/change"
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
@@ -19,7 +20,7 @@ import (
 // wishes are the accepted texts for every use that the audit reports in their place. A place can
 // hold several uses.
 func wishes(ctx context.Context, idx Index) ([]change.Wish, error) {
-	report, err := altFindings(ctx, idx)
+	report, err := audit.AltTextIn(ctx, idx)
 	if err != nil {
 		return nil, err
 	}

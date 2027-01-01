@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -15,29 +14,6 @@ import (
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
 )
-
-// Model is a model that also says who receives what it is sent, or "" if that stays on this
-// computer.
-type Model interface {
-	suggest.Model
-	Where() string
-}
-
-// modelSetting is where the index keeps the chosen model.
-const modelSetting = "model"
-
-// altFindings is the alt-text audit of the index.
-func altFindings(ctx context.Context, idx Index) (audit.AltTextReport, error) {
-	uses, err := idx.AllUses(ctx)
-	if err != nil {
-		return audit.AltTextReport{}, err
-	}
-	images, err := idx.Images(ctx)
-	if err != nil {
-		return audit.AltTextReport{}, err
-	}
-	return audit.AltText(uses, images), nil
-}
 
 func (a App) suggest(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("suggest", flag.ContinueOnError)
@@ -57,15 +33,10 @@ func (a App) suggest(ctx context.Context, args []string) error {
 		}
 	}
 	return a.ask(ctx, func(idx Index, _ library.Coverage) error {
-		stored, err := idx.Setting(ctx, modelSetting)
-		if err != nil {
-			return err
-		}
-		name := cmp.Or(*chosen, stored)
-		if name == "" {
+		choice, err := suggest.ChooseModel(ctx, idx, *chosen)
+		if errors.Is(err, suggest.ErrNoModel) {
 			return errors.New("choose a model first, for example: ghost-images suggest --model ollama/gemma4:12b-mlx")
 		}
-		provider, modelName, err := suggest.ParseModel(name)
 		if err != nil {
 			return err
 		}
@@ -73,16 +44,14 @@ func (a App) suggest(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		model, err := a.Model(ctx, provider, modelName)
+		model, err := a.Model(ctx, choice.Provider, choice.Model)
 		if err != nil {
 			return err
 		}
-		if name != stored {
-			if err := idx.SetSetting(ctx, modelSetting, name); err != nil {
-				return err
-			}
+		if err := choice.Remember(ctx, idx); err != nil {
+			return err
 		}
-		report, err := altFindings(ctx, idx)
+		report, err := audit.AltTextIn(ctx, idx)
 		if err != nil {
 			return err
 		}
@@ -104,7 +73,7 @@ func (a App) suggest(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := a.printRun(res, name, *asJSON); err != nil {
+		if err := a.printRun(res, choice.Name, *asJSON); err != nil {
 			return err
 		}
 		if res.Stopped {
@@ -181,7 +150,7 @@ func (a App) suggestions(ctx context.Context, args []string) error {
 		}
 	}
 	return a.ask(ctx, func(idx Index, cov library.Coverage) error {
-		report, err := altFindings(ctx, idx)
+		report, err := audit.AltTextIn(ctx, idx)
 		if err != nil {
 			return err
 		}

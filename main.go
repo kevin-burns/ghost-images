@@ -23,6 +23,7 @@ import (
 	"github.com/kevin-burns/ghost-images/internal/ghost"
 	"github.com/kevin-burns/ghost-images/internal/index"
 	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/ghost-images/internal/suggest"
 	"github.com/kevin-burns/ghost-images/internal/webcheck"
 )
 
@@ -69,7 +70,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		Checker: web,
 		Files:   web,
 		Images:  web,
-		Model: func(ctx context.Context, provider, name string) (cli.Model, error) {
+		Model: func(ctx context.Context, provider, name string) (suggest.LocatedModel, error) {
 			if provider == "mistral" {
 				m, err := describe.Mistral(describe.MistralURL, getenv("MISTRAL_API_KEY"), name)
 				if err != nil {

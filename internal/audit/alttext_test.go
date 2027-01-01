@@ -1,6 +1,8 @@
 package audit
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/kevin-burns/ghost-images/internal/library"
@@ -81,5 +83,29 @@ func TestAltTextOfDecoration(t *testing.T) {
 	}, []library.Image{{URL: "https://b/line.png", Decorative: true}, {URL: "https://b/other.png"}})
 	if r.Checked != 4 || r.Decorative != 2 || len(r.Findings) != 2 || r.Findings[0].Placement.Use.URL != "https://b/other.png" || r.Findings[1].Problem != FileName {
 		t.Errorf("got %+v", r)
+	}
+}
+
+type index struct {
+	uses   []library.Placement
+	images []library.Image
+	err    error
+}
+
+func (i index) AllUses(context.Context) ([]library.Placement, error) { return i.uses, i.err }
+func (i index) Images(context.Context) ([]library.Image, error)      { return i.images, nil }
+
+func TestAltTextIn(t *testing.T) {
+	x := index{
+		uses:   []library.Placement{{Use: library.ImageUse{URL: "a", Role: library.RoleContent}}, {Use: library.ImageUse{URL: "b", Role: library.RoleContent}}},
+		images: []library.Image{{URL: "b", Decorative: true}},
+	}
+	got, err := AltTextIn(t.Context(), x)
+	if err != nil || got.Checked != 2 || len(got.Findings) != 1 || got.Decorative != 1 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	x.err = errors.New("no index")
+	if _, err := AltTextIn(t.Context(), x); !errors.Is(err, x.err) {
+		t.Errorf("got %v", err)
 	}
 }
