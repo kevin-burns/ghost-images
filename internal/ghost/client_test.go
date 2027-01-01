@@ -41,8 +41,16 @@ func connect(t *testing.T, site, key string) *Client {
 
 func read(t *testing.T, c *Client) ([]library.Document, error) {
 	t.Helper()
+	stamps, err := c.List(t.Context())
+	if err != nil {
+		return nil, err
+	}
+	var refs []library.Ref
+	for _, s := range stamps {
+		refs = append(refs, s.Ref)
+	}
 	var docs []library.Document
-	for d, err := range c.Documents(t.Context()) {
+	for d, err := range c.Documents(t.Context(), refs) {
 		if err != nil {
 			return docs, err
 		}
@@ -102,6 +110,41 @@ func TestDocumentsReadsPostsThenPagesAcrossPaging(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
+}
+
+func TestDocumentsAsksOnlyForTheGivenIDs(t *testing.T) {
+	var asked []string
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path+" "+r.URL.Query().Get("filter"))
+		answer(w, "posts", "", "null", 0)
+	})
+	var refs []library.Ref
+	for i := range pageSize + 1 {
+		refs = append(refs, library.Ref{Kind: library.KindPage, ID: fmt.Sprintf("%d", i)})
+	}
+	for _, err := range connect(t, s.URL, adminKey).Documents(t.Context(), refs) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(asked) != 2 || !strings.HasPrefix(asked[0], "/ghost/api/admin/pages/ id:[0,1,") || asked[1] != fmt.Sprintf("/ghost/api/admin/pages/ id:[%d]", pageSize) {
+		t.Errorf("asked %q", asked)
+	}
+}
+
+func TestRelativeImageAddressesAreMadeAbsolute(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "pages") {
+			answer(w, "pages", "", "null", 0)
+			return
+		}
+		answer(w, "posts", `{"id":"1","url":"https://blog.example/one/","updated_at":"2026-10-12T08:30:00.000Z","html":"<img src='/content/images/size/w600/2026/10/a.jpg'><img src='//cdn.example/b.jpg'><img src='`+up+`c.jpg'>"}`, "null", 1)
+	})
+	docs, err := read(t, connect(t, s.URL, adminKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, docs[0].Images, nil, []library.ImageUse{content(up+"a.jpg", "", ""), content("https://cdn.example/b.jpg", "", ""), content(up+"c.jpg", "", "")})
 }
 
 // Ghost answers a Content API key with access:false and either no html or the html up to the

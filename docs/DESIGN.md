@@ -36,6 +36,7 @@ Ghost's own Content and Admin APIs.
 | Members-only and paid posts answer a Content API key with `access: false`, and `html` is empty or cut at the paywall | TryGhost/Ghost source, `post-gating.js` and the `posts.js` output mapper, main branch | read 2027-01-01, not checked live |
 | Blocks hidden from the public inside a public post are removed from `html` with `access: true`, so nothing shows they are missing. A Content API key can never prove an image is unused | same | read 2027-01-01, not checked live |
 | `lexical` is always removed from Content API answers, so reading uses `html` with both keys | same | read 2027-01-01, not checked live |
+| A browse request takes `filter=id:[a,b]` and returns drafts too | 45 posts asked for by id | verified live 2027-01-01 |
 | `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
 | A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
 
@@ -66,9 +67,13 @@ safeguards in decision 6 exist and are tested.
 1. **Index**: every image in posts, pages and feature images, with caption, alt text, filename
    and every place it is used. Resized copies of one upload are collapsed into the original.
 2. **Incremental refresh**: re-crawl only posts whose `updated_at` changed. A draft without a
-   body can change without it (see the facts table), so a full refresh stays available.
+   body can change without it (see the facts table), so a full refresh stays available. A
+   refresh lists every id and time first, so it also finds deleted posts. It reads everything
+   again when the key sees more or less than the last one did.
 3. **Search**: by caption, alt text, filename, credit, folder and note.
-4. **Where used**: every post, page and feature image that uses an image.
+4. **Where used**: every post, page and feature image that uses an image. An image stays in the
+   index after its last use, and that is the only way an unused one is found: Ghost does not
+   list uploads, so images already unused before the first refresh stay unknown.
 5. **Copy card**: put a ready Ghost image card (image, caption, alt text) on the clipboard.
 6. **Organise**: photographer credit, folders, notes, and hiding an image from views. Stored in
    the local index only; nothing is written to Ghost.
