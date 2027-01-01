@@ -20,6 +20,7 @@ import (
 	"github.com/kevin-burns/ghost-images/internal/ghost"
 	"github.com/kevin-burns/ghost-images/internal/index"
 	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/ghost-images/internal/webcheck"
 )
 
 func main() {
@@ -63,10 +64,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 			}
 			return idx, nil
 		},
-		Upload: ghost.UploadURL,
-		Now:    time.Now,
-		Stdout: stdout,
-		Stderr: stderr,
+		Upload:  ghost.UploadURL,
+		Storage: ghost.StorageOf,
+		Checker: webcheck.New(),
+		Now:     time.Now,
+		Stdout:  stdout,
+		Stderr:  stderr,
 	}.Run(ctx, args)
 }
 

@@ -41,6 +41,11 @@ Ghost's own Content and Admin APIs.
 | Older versions put `_o` before the number: `photo_o-2.jpg`, not `photo-2_o.jpg` | `getOriginalImagePath` in the Ghost source | read 2027-01-01; covered by a unit test |
 | The API never mentions the `_o` file, so the only way to know is to ask for it | Admin API images pages | verified from docs 2027-01-01 |
 | A card uses its own image, then the feature image, then a site-wide one, and never the other card's | `og-image` and `twitter-image` in the Ghost source | read 2027-01-01 |
+| Ghost(Pro) serves uploads from `https://storage.ghost.io/c/<id>/content/images/`, not from the site's own domain, so another host does not mean an external image | the home pages of four hosted sites | verified live 2027-01-01 |
+| Resized copies and `_o` files work at that address too | the same sites: 15 of 15 images on three of them have an `_o` file, 0 of 5 on demo.ghost.io | verified live 2027-01-01 |
+| Ollama's cloud models can be used through the Ollama on your own computer, so a local address does not mean that images stay there | docs.ollama.com/cloud | verified from docs 2027-01-01 |
+| Ollama's cloud models do not support structured outputs | same | verified from docs 2027-01-01 |
+| Mistral's chat API takes images, as an address or as base64 | docs.mistral.ai, Vision | verified from docs 2027-01-01 |
 | `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
 | A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
 
@@ -54,7 +59,7 @@ Ghost's own Content and Admin APIs.
 | 4 | audience | all Ghost users, on Ghost(Pro) or self-hosted, so v1 depends only on Ghost's APIs |
 | 5 | writes | `plan` shows changes, `apply` makes them; nothing writes without `apply` |
 | 6 | the one constraint | writing to live posts. Before any write, keep a copy of the post; refuse the write if the post's `updated_at` changed since `plan`. Ghost does not enforce this for alt text, so `apply` re-reads the post just before each write and compares both `updated_at` and the current value of the field it will change. An edit that lands between that read and the write can still be missed; the kept copy is the recovery |
-| 7 | models | optional. Audits run with no model. AI features appear when a provider is configured: Ollama, OpenAI-compatible, Anthropic, Gemini |
+| 7 | models | optional. Audits run with no model. AI features appear when a provider is configured: Ollama (local and cloud), Mistral, OpenAI, OpenRouter, Anthropic, Gemini. The user picks one; there is no default |
 | 8 | relation to other tools | standalone; agent skills can wrap the CLI |
 | 9 | licence | MIT |
 | 10 | interface | `ghost-images serve` opens a local web app, plus the CLI for scripts and agents. Bound to 127.0.0.1 only, a random token for each launch, a check against cross-site requests, assets embedded in the binary (no CDN), and no key ever sent to the browser |
@@ -120,9 +125,10 @@ Later: upload that cleans the image first (resize, WebP, strip EXIF/GPS, alt tex
 originals; originals that expose where a photo was taken; licence tracking; several sites in one config; and unused-image detection for
 self-hosted installs (look at ghost-purge-images first).
 
-## Proposal: suggesting alt text (not decided)
+## Suggesting alt text
 
-For items 9 and 14. Proposed 2027-01-01.
+For items 9 and 14. Decided 2027-01-01: the "decorative" mark, where it is kept, and the providers.
+The rest is a proposal.
 
 - **A model that sees the image, given the post as context.** The image says what is there; the
   post says what matters and what things are called. Post text alone is not enough: it produces a
@@ -133,21 +139,30 @@ For items 9 and 14. Proposed 2027-01-01.
   a simple picture gets a short description; a chart, diagram or screenshot gets a short
   description, and a note if the post does not carry its information as text; a decorative image
   gets an empty alt text.
-- **Decorative is the author's decision**, as the W3C says. The model may propose it. The answer is
-  kept in the local index, must survive a full refresh, and takes the image off the audit's list.
+- **Decorative is the author's decision**, as the W3C says. The model may propose it. The answer takes
+  the image off the audit's list.
+- **Kept in SQLite**: the decorative marks, and the chosen provider and model. They go in tables that
+  a refresh, full or not, never touches. They cannot be read again from Ghost, so the advice to
+  delete the index file to start again has to change when they arrive. API keys are never stored:
+  they come from the environment.
 - **Length**: at most 191 characters for a feature image, which is Ghost's limit.
 - **Nothing is written without approval**: suggestions go to a review list, then `plan` and `apply`.
-- **Privacy**: a local model is the default. Before a cloud provider is used, say that images and
-  post text, drafts included, leave the computer.
+- **Providers**: Ollama, local or cloud; Mistral, a European company; OpenAI; OpenRouter; Anthropic;
+  Gemini. A local model of a few billion parameters may be too weak, so none is the default. Ollama
+  and Mistral come first. Answers must not depend on structured outputs, which Ollama's cloud
+  models lack.
+- **Privacy**: before a cloud model is used, say that images and post text, drafts included, leave
+  the computer. Ollama's cloud models count as cloud, even at a local address.
 - **Open**: send the processed file, not the original? It is up to 2000 pixels wide and Ghost has
   removed its metadata. This would be an exception to the rule in item 1.
-- **Open**: which local model is good enough. Judge a few on the same 20 or so images, by hand,
-  with and without the post as context, before choosing a default.
+- **Open**: which models to recommend. Judge a few, local and cloud, on the same 20 or so images, by
+  hand, with and without the post as context.
 
 ## People, agents and automation
 
-Decided 2027-01-01: the commands come first, and agents use them. The rest is a proposal. A person, a coding agent and an unattended run should all be able to do the
-same work, so there is one set of use cases with thin front ends on top.
+Decided 2027-01-01: the commands come first, and agents use them. The rest is a proposal. A person,
+a coding agent and an unattended run should all be able to do the same work, so there is one set of
+use cases with thin front ends on top.
 
 | who drives | front end | state |
 |---|---|---|
@@ -188,10 +203,11 @@ Checked on 2027-01-01 against Clean Architecture (Martin) and A Philosophy of So
 | package | holds | may import |
 |---|---|---|
 | `internal/library` | images, their uses, how complete the crawl was; the CMS and index ports | standard library only |
-| `internal/audit` | the audit rules, pure functions over library types | `library` |
+| `internal/audit` | the audit rules over library types, and the port for asking whether an image loads | `library` |
 | `internal/change` | `plan` and `apply`, the kept copy, the conflict check; the write port | `library` |
 | `internal/ghost` | the Ghost adapter: API client, card markup, Lexical, URL layout | `library`, `change` |
 | `internal/index` | the SQLite adapter | `library` |
+| `internal/webcheck` | asks any web server whether an image loads; separate from `ghost` because it follows redirects and must never hold a key | `audit` |
 | `internal/describe` | the model providers, behind a port owned by the feature that calls them | `library`, `audit` |
 | `internal/version` | the version set at build time | nothing |
 | `internal/web`, `internal/cli` | the two ways in; they translate and hold no rules | the use cases, never an adapter |

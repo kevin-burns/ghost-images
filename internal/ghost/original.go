@@ -14,6 +14,20 @@ import (
 // numbered splits the number that Ghost adds to a name already taken: photo-2 is photo and -2.
 var numbered = regexp.MustCompile(`^(.+?)(-\d+)$`)
 
+// uploads is the part of an address that every image stored by Ghost has.
+const uploads = "/content/images/"
+
+// StorageOf returns the part of an upload's address that names the storage it is in, or "" if
+// Ghost does not store the image. It is the site's own address, or on Ghost(Pro) a folder on a
+// server that many sites share.
+func StorageOf(imageURL string) string {
+	storage, _, ok := strings.Cut(imageURL, uploads)
+	if !ok {
+		return ""
+	}
+	return storage
+}
+
 // Original implements library.Source. Ghost processes an upload before it stores it under its
 // own name: at most 2000 pixels wide, JPEG at 80% quality, metadata removed. It keeps the
 // untouched file beside it with _o added to the name (docs.ghost.org/config, "Image
@@ -22,7 +36,7 @@ var numbered = regexp.MustCompile(`^(.+?)(-\d+)$`)
 // Images are public, so no key is sent: an image can be on another server than the site.
 func (c *Client) Original(ctx context.Context, imageURL string) (string, error) {
 	u, err := url.Parse(imageURL)
-	if err != nil || !strings.Contains(u.Path, "/content/images/") {
+	if err != nil || !strings.Contains(u.Path, uploads) {
 		return imageURL, nil // not stored by Ghost
 	}
 	dir, file := path.Split(u.Path)
