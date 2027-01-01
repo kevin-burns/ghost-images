@@ -2,7 +2,7 @@
 
 What changed for people who use `ghost-images`. The notes of each release are its section here.
 
-## [Unreleased]
+## [0.2.0]
 
 - Reads the images of tags, authors, newsletters and the site settings too, so they are no longer listed
   as unused, and the audits for broken, external and duplicate images include them. After the update,
