@@ -173,8 +173,14 @@ func (r Run) Do(ctx context.Context, req Request) (Result, error) {
 	return res, nil
 }
 
+// use is a place with one of its alt texts. An image used twice in a document can have two.
+type use struct {
+	Place
+	alt string
+}
+
 // read gets the documents again, because the index does not keep the text around an image.
-func (r Run) read(ctx context.Context, places []library.Placement) (map[Place]library.Placement, error) {
+func (r Run) read(ctx context.Context, places []library.Placement) (map[use]library.Placement, error) {
 	var refs []library.Ref
 	seen := map[library.Ref]bool{}
 	for _, p := range places {
@@ -183,24 +189,24 @@ func (r Run) read(ctx context.Context, places []library.Placement) (map[Place]li
 			refs = append(refs, ref)
 		}
 	}
-	out := map[Place]library.Placement{}
+	out := map[use]library.Placement{}
 	for d, err := range r.Source.Documents(ctx, refs) {
 		if err != nil {
 			return nil, err
 		}
 		for _, u := range d.Images {
 			p := library.Placement{Document: d, Use: u}
-			if _, ok := out[PlaceOf(p)]; !ok || u.Alt == "" {
-				out[PlaceOf(p)] = p
+			if key := (use{PlaceOf(p), u.Alt}); out[key].Use.URL == "" {
+				out[key] = p
 			}
 		}
 	}
 	return out, nil
 }
 
-func (r Run) text(ctx context.Context, current map[Place]library.Placement, old library.Placement) (string, error) {
-	p, ok := current[PlaceOf(old)]
-	if !ok || p.Use.Alt != old.Use.Alt {
+func (r Run) text(ctx context.Context, current map[use]library.Placement, old library.Placement) (string, error) {
+	p, ok := current[use{PlaceOf(old), old.Use.Alt}]
+	if !ok {
 		return "", errors.New("the post has changed since the last refresh; run refresh first")
 	}
 	// The file the post uses, not the original: its metadata has been removed.

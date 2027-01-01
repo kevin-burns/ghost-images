@@ -103,8 +103,11 @@ func (a App) suggest(ctx context.Context, args []string) error {
 		if err := a.printRun(res, name, *asJSON); err != nil {
 			return err
 		}
-		if res.Stopped || (len(res.Added) == 0 && len(res.Failures) > 0) {
-			return errors.New("the model gave no usable answer, so the rest was not tried")
+		if res.Stopped {
+			return errors.New("several places in a row failed, so the rest was not tried")
+		}
+		if len(res.Added) == 0 && len(res.Failures) > 0 {
+			return errors.New("the model gave no usable answer")
 		}
 		return nil
 	})
