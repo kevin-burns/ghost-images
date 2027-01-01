@@ -61,6 +61,9 @@ ALTER TABLE images ADD COLUMN original TEXT NOT NULL DEFAULT '';
 `, `
 -- One row for each image, with the same rowid, made from the other tables by fillWords.
 CREATE VIRTUAL TABLE words USING fts5 (name, alt, caption, tokenize = 'unicode61 remove_diacritics 2');
+`, `
+-- What the owner decided. Ghost does not know it, so a refresh must never delete from here.
+CREATE TABLE decorative (image INTEGER PRIMARY KEY REFERENCES images (id)) STRICT;
 `}
 
 // Index is an open index file.
@@ -255,6 +258,30 @@ func (x *Index) SetOriginals(ctx context.Context, originals map[string]string) e
 	return nil
 }
 
+// SetDecorative records or removes the decision that an image needs no alt text.
+func (x *Index) SetDecorative(ctx context.Context, imageURL string, on bool) error {
+	err := x.inTx(ctx, func(tx *sql.Tx) error {
+		var id int64
+		err := tx.QueryRowContext(ctx, `SELECT id FROM images WHERE url = ?`, imageURL).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("the image is not in the index")
+		}
+		if err != nil {
+			return err
+		}
+		query := `DELETE FROM decorative WHERE image = ?`
+		if on {
+			query = `INSERT INTO decorative VALUES (?) ON CONFLICT DO NOTHING`
+		}
+		_, err = tx.ExecContext(ctx, query, id)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("mark %s: %w", imageURL, err)
+	}
+	return nil
+}
+
 func remove(ctx context.Context, tx *sql.Tx, ref library.Ref) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM documents WHERE kind = ? AND id = ?`, ref.Kind, ref.ID)
 	return err
@@ -328,10 +355,10 @@ func (x *Index) Search(ctx context.Context, words string) ([]library.Image, erro
 	var out []library.Image
 	err := x.each(ctx, func(r *sql.Rows) error {
 		var i library.Image
-		err := r.Scan(&i.URL, &i.Original, &i.Uses)
+		err := r.Scan(&i.URL, &i.Original, &i.Uses, &i.Decorative)
 		out = append(out, i)
 		return err
-	}, `SELECT i.url, i.original, (SELECT count(*) FROM uses u WHERE u.image = i.id)
+	}, `SELECT i.url, i.original, (SELECT count(*) FROM uses u WHERE u.image = i.id), i.id IN (SELECT image FROM decorative)
 		FROM words JOIN images i ON i.id = words.rowid WHERE words MATCH ? ORDER BY words.rank, i.url`, strings.Join(terms, " "))
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
@@ -363,10 +390,10 @@ func (x *Index) Images(ctx context.Context) ([]library.Image, error) {
 	var out []library.Image
 	err := x.each(ctx, func(r *sql.Rows) error {
 		var i library.Image
-		err := r.Scan(&i.URL, &i.Original, &i.Uses)
+		err := r.Scan(&i.URL, &i.Original, &i.Uses, &i.Decorative)
 		out = append(out, i)
 		return err
-	}, `SELECT i.url, i.original, count(u.image) FROM images i LEFT JOIN uses u ON u.image = i.id GROUP BY i.id ORDER BY i.url`)
+	}, `SELECT i.url, i.original, count(u.image), i.id IN (SELECT image FROM decorative) FROM images i LEFT JOIN uses u ON u.image = i.id GROUP BY i.id ORDER BY i.url`)
 	if err != nil {
 		return nil, fmt.Errorf("list images: %w", err)
 	}

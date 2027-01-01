@@ -1,5 +1,5 @@
-// Package audit holds the rules that find images needing attention. Every rule is a pure
-// function over what the library already knows.
+// Package audit holds the rules that find images needing attention. They work on what the
+// library already knows, or ask about the image files through a port.
 package audit
 
 import (
@@ -16,8 +16,8 @@ import (
 type Problem string
 
 const (
-	// Missing is also what an image marked as decoration looks like: Ghost has no way to say
-	// that an empty alt text is on purpose.
+	// Missing is not reported for an image marked as decorative in the library. Ghost has no
+	// way to say that an empty alt text is on purpose.
 	Missing       Problem = "missing"
 	FileName      Problem = "file-name"
 	SameAsCaption Problem = "same-as-caption"
@@ -35,18 +35,30 @@ type AltTextReport struct {
 	// Checked counts the uses where an author can set the alt text.
 	Checked  int
 	Findings []Finding
+	// Decorative counts the uses without alt text that are right as they are.
+	Decorative int
 }
 
 // AltText finds missing and weak alt text, in the order of the uses it is given. It reports
-// only texts that are certainly not a description: short is not a problem.
-func AltText(uses []library.Placement) AltTextReport {
+// only texts that are certainly not a description: short is not a problem. The images say which
+// of them are decorative.
+func AltText(uses []library.Placement, images []library.Image) AltTextReport {
 	var r AltTextReport
+	decorative := map[string]bool{}
+	for _, i := range images {
+		decorative[i.URL] = i.Decorative
+	}
 	for _, p := range uses {
 		if !p.Use.Role.HasAltText() {
 			continue
 		}
 		r.Checked++
-		if problem := altProblem(p.Use); problem != "" {
+		problem := altProblem(p.Use)
+		if problem == Missing && decorative[p.Use.URL] {
+			r.Decorative++
+			continue
+		}
+		if problem != "" {
 			r.Findings = append(r.Findings, Finding{p, problem})
 		}
 	}

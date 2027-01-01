@@ -209,6 +209,9 @@ type Image struct {
 	// is no other file, and is empty if that is not known yet.
 	Original string
 	Uses     int
+	// Decorative is the owner's decision that the image needs no alt text. The site cannot
+	// record it, so it exists only in the index.
+	Decorative bool
 }
 
 // Placement is one use of an image and the document it is in. Document.Images is not filled.

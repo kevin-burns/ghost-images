@@ -329,6 +329,66 @@ func TestAuditDuplicates(t *testing.T) {
 	}
 }
 
+func TestDecorative(t *testing.T) {
+	b := newBlog(t, first)
+	b.ok(t, "refresh")
+	b.key = ""
+	contains(t, b.ok(t, "decorative"), "No image is marked")
+	contains(t, b.ok(t, "decorative", "harbour.jpg"), harbour, "marked as decorative")
+	contains(t, b.ok(t, "decorative"), harbour)
+	contains(t, b.ok(t, "where-used", "harbour.jpg"), "decorative")
+
+	b.key = adminKey
+	b.ok(t, "refresh", "--full")
+	contains(t, b.ok(t, "audit", "alt-text"), "No problems found", "1 place left out")
+	var got struct {
+		Decorative int
+		Findings   []struct{}
+		Images     []struct {
+			URL        string
+			Decorative bool
+		}
+	}
+	decode(t, b.ok(t, "audit", "alt-text", "--json"), &got)
+	if got.Decorative != 1 || len(got.Findings) != 0 {
+		t.Errorf("got %+v", got)
+	}
+	decode(t, b.ok(t, "decorative", "--json"), &got)
+	if len(got.Images) != 1 || got.Images[0].URL != harbour || !got.Images[0].Decorative {
+		t.Errorf("got %+v", got)
+	}
+
+	contains(t, b.ok(t, "decorative", "--undo", "harbour.jpg"), harbour, "no longer")
+	contains(t, b.ok(t, "audit", "alt-text"), "no alt text")
+	contains(t, b.ok(t, "decorative", "--json"), `"images": []`)
+}
+
+// A name that fits two images must not mark either, and nothing is marked if one name is wrong.
+func TestDecorativeMarksOnlyWhatIsMeant(t *testing.T) {
+	b := newBlog(t)
+	dir := b.URL + "/content/images/2026/"
+	b.posts = []string{fmt.Sprintf(`{"id":"1","title":"T","url":"%[1]s/t/","status":"published","updated_at":"2026-10-13T08:30:00.000Z",
+		"html":"<img src='%[2]s10/a.jpg'><img src='%[2]s11/a.jpg'><img src='%[2]s11/b.jpg'>"}`, b.URL, dir)}
+	b.ok(t, "refresh")
+	for _, tt := range []struct{ args, want []string }{
+		{[]string{"a.jpg"}, []string{"10/a.jpg", "11/a.jpg", "address"}},
+		{[]string{"b.jpg", "nope.jpg"}, []string{"nope.jpg"}},
+	} {
+		code, _, errs := b.run(t, append([]string{"decorative"}, tt.args...)...)
+		if code != 1 {
+			t.Errorf("%v: exit %d", tt.args, code)
+		}
+		contains(t, errs, tt.want...)
+	}
+	contains(t, b.ok(t, "decorative"), "No image is marked")
+	b.ok(t, "decorative", dir+"11/a.jpg", "b.jpg")
+	out := b.ok(t, "decorative")
+	contains(t, out, "11/a.jpg", "11/b.jpg")
+	if strings.Contains(out, "10/a.jpg") {
+		t.Errorf("marked the wrong image:\n%s", out)
+	}
+}
+
 func TestUnused(t *testing.T) {
 	b := newBlog(t, first, second)
 	b.ok(t, "refresh")
@@ -374,6 +434,7 @@ func TestMistakes(t *testing.T) {
 		{[]string{"images", "extra"}, 2, "extra"},
 		{[]string{"where-used"}, 2, "image"},
 		{[]string{"search"}, 2, "word"},
+		{[]string{"decorative", "--undo"}, 2, "image"},
 		{[]string{"search", "--json", "..."}, 2, "word"},
 		{[]string{"images"}, 1, "ghost-images refresh"},
 	} {

@@ -18,6 +18,7 @@ below. They only read your site. This list shows what exists today.
 - [x] Search by file name, alt text and caption
 - [x] Audit: duplicates
 - [x] Audit: missing and weak alt text
+- [x] Mark images that are only decoration
 - [x] Audit: social cards
 - [x] Audits: broken and external images
 - [ ] Local web app
@@ -59,6 +60,7 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `images` | lists the images and how often each is used; `--unused` lists those in no post or page |
 | `where-used <image>` | lists the posts and pages that use an image |
 | `search <words>` | finds images by file name, alt text and caption |
+| `decorative <image>...` | marks images that need no alt text; `--undo` removes the mark, and without an image it lists them |
 | `audit alt-text` | lists images with missing or weak alt text, grouped by post |
 | `audit social-cards` | lists posts that have no image of their own when shared, or two that do not match |
 | `audit broken-images` | asks for every image and lists those that do not load |
@@ -148,7 +150,11 @@ It reports only what is certainly not a description, so a short alt text is fine
 words that say nothing is English only.
 
 An empty alt text is right for an image that is only decoration. Ghost has no way to mark one, so
-the audit lists those too. Finding problems is not a failure: the exit code is still 0, and
+you do it here: `ghost-images decorative divider.png`. The audit then accepts that image without an
+alt text everywhere it is used, and says how many places it left out. If it has an alt text that is
+a file name or says nothing, that is still reported, because a screen reader would read it out.
+
+Finding problems is not a failure: the exit code is still 0, and
 scripts can count `findings` in the `--json` output.
 
 ## The social card audit
@@ -190,7 +196,7 @@ most of your uploads is counted as yours, and uploads of another blog on that se
 
 `audit duplicates` reports two kinds:
 
-- **Same file:** the originals are identical, byte for byte. This is one picture uploaded twice.
+- **Same file:** the originals have the same SHA-256 hash, so they are identical. This is one picture uploaded twice.
 - **Same name:** two different files that share a name, such as `boats.jpg` from two months. This is
   only a hint, so compare them yourself. Ghost adds `-1` to a name that is taken, so `boats-1.jpg`
   counts as the same name when there is a `boats.jpg`. Names such as `image.png` are ignored.
@@ -206,7 +212,9 @@ downloads only those of equal size. Nothing is changed or deleted.
 What was read is kept in one SQLite file on your computer. None of it is sent anywhere.
 The file holds the titles of your drafts, so on macOS and Linux it is created readable only by you.
 Each site has its own file, in `~/.local/share/ghost-images` (or under `XDG_DATA_HOME` if you set
-it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Delete the file to start again.
+it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Your decorative marks are kept there too, and
+no refresh removes them. Deleting the file loses them; everything else in it can be read again from
+Ghost.
 
 A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
 changed, and removes the ones that are gone. If anything fails on the way, the index stays as it

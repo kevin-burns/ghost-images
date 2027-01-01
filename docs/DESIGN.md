@@ -144,8 +144,8 @@ The rest is a proposal.
 - **Decorative is the author's decision**, as the W3C says. The model may propose it. The answer takes
   the image off the audit's list.
 - **Kept in SQLite**: the decorative marks, and the chosen provider and model. They go in tables that
-  a refresh, full or not, never touches. They cannot be read again from Ghost, so the advice to
-  delete the index file to start again has to change when they arrive. API keys are never stored:
+  a refresh, full or not, never touches. They cannot be read again from Ghost, so deleting the
+  index file loses them, and the README says so. The marks are built; provider and model are not. API keys are never stored:
   they come from the environment.
 - **Length**: at most 191 characters for a feature image, which is Ghost's limit.
 - **Nothing is written without approval**: suggestions go to a review list, then `plan` and `apply`.
