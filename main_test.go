@@ -1,0 +1,229 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// These tests run the whole program against a stand-in for Ghost's API.
+
+var (
+	contentKey = strings.Repeat("ab", 13)
+	adminKey   = strings.Repeat("cd", 12) + ":" + strings.Repeat("ef", 32)
+)
+
+const (
+	harbour = "https://blog.example/content/images/2026/10/harbour.jpg"
+	desk    = "https://blog.example/content/images/2026/10/desk.jpg"
+	first   = `{"id":"1","title":"North\u001b[31m coast","url":"https://blog.example/north/","status":"published","updated_at":"2026-10-12T08:30:00.000Z","feature_image":"` + harbour + `","html":"<img src='` + desk + `' alt='A desk'>"}`
+	second  = `{"id":"2","title":"Draft two","url":"https://blog.example/p/2/","status":"draft","updated_at":"2026-10-12T08:30:00.000Z","html":"<img src='` + harbour + `' alt='Boats'>"}`
+)
+
+type blog struct {
+	*httptest.Server
+	posts []string
+	data  string
+	key   string
+}
+
+func newBlog(t *testing.T, posts ...string) *blog {
+	t.Helper()
+	b := &blog{posts: posts, data: t.TempDir(), key: adminKey}
+	b.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resource, items := "posts", b.posts
+		if strings.Contains(r.URL.Path, "/pages/") {
+			resource, items = "pages", nil
+		}
+		_, _ = fmt.Fprintf(w, `{%q:[%s],"meta":{"pagination":{"total":%d,"next":null}}}`, resource, strings.Join(items, ","), len(items))
+	}))
+	t.Cleanup(b.Close)
+	return b
+}
+
+func (b *blog) run(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	env := map[string]string{"GHOST_IMAGES_URL": b.URL, "GHOST_IMAGES_KEY": b.key, "XDG_DATA_HOME": b.data, "LOCALAPPDATA": b.data}
+	var out, errs bytes.Buffer
+	code = run(t.Context(), args, func(k string) string { return env[k] }, &out, &errs)
+	return code, out.String(), errs.String()
+}
+
+func (b *blog) ok(t *testing.T, args ...string) string {
+	t.Helper()
+	code, out, errs := b.run(t, args...)
+	if code != 0 || errs != "" {
+		t.Fatalf("%v: exit %d, stderr %q", args, code, errs)
+	}
+	return out
+}
+
+func contains(t *testing.T, got string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in:\n%s", w, got)
+		}
+	}
+}
+
+func TestRefreshThenAsk(t *testing.T) {
+	b := newBlog(t, first, second)
+	contains(t, b.ok(t, "refresh"), "2 added", "0 removed", "2 posts and pages")
+	contains(t, b.ok(t, "refresh"), "2 unchanged")
+	contains(t, b.ok(t, "refresh", "--full"), "2 updated")
+	contains(t, b.ok(t, "images"), "2  "+harbour, "1  "+desk, "2 posts and pages")
+
+	for _, arg := range []string{harbour, "harbour.jpg", strings.Replace(harbour, "/images/", "/images/size/w600/", 1)} {
+		out := b.ok(t, "where-used", arg)
+		contains(t, out, harbour, "coast", "feature image", "no alt text", "Draft two (draft)", "Boats")
+		if strings.Contains(out, desk) || strings.Contains(out, "\x1b") {
+			t.Errorf("where-used %s shows another image or a raw control character:\n%q", arg, out)
+		}
+	}
+}
+
+func TestJSON(t *testing.T) {
+	b := newBlog(t, first, second)
+	var refreshed struct{ Added, Updated, Removed, Unchanged int }
+	decode(t, b.ok(t, "refresh", "--json"), &refreshed)
+	if refreshed.Added != 2 {
+		t.Errorf("got %+v", refreshed)
+	}
+	var images struct {
+		Coverage struct {
+			Documents      int
+			Unread         int
+			SeesEverything bool   `json:"sees_everything"`
+			RefreshedAt    string `json:"refreshed_at"`
+		}
+		Images []struct {
+			URL  string
+			Uses int
+		}
+	}
+	decode(t, b.ok(t, "images", "--json"), &images)
+	if len(images.Images) != 2 || images.Coverage.Documents != 2 || !images.Coverage.SeesEverything || images.Coverage.RefreshedAt == "" {
+		t.Errorf("got %+v", images)
+	}
+	var used struct {
+		Uses []struct {
+			Image, Role, Alt string
+			Document         struct{ ID, Kind, Title, URL, Status string }
+		}
+	}
+	// The flag is accepted after the image too.
+	decode(t, b.ok(t, "where-used", "desk.jpg", "--json"), &used)
+	if len(used.Uses) != 1 || used.Uses[0].Alt != "A desk" || used.Uses[0].Image != desk || used.Uses[0].Role != "content" || used.Uses[0].Document.ID != "1" {
+		t.Errorf("got %+v", used)
+	}
+	// An empty list is [], so that scripts need no special case.
+	contains(t, b.ok(t, "images", "--unused", "--json"), `"images": []`)
+}
+
+func decode(t *testing.T, s string, into any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(s), into); err != nil {
+		t.Fatalf("%v in %s", err, s)
+	}
+}
+
+func TestUnused(t *testing.T) {
+	b := newBlog(t, first, second)
+	b.ok(t, "refresh")
+	contains(t, b.ok(t, "images", "--unused"), "No known image is unused")
+	b.posts = []string{second}
+	b.ok(t, "refresh")
+	out := b.ok(t, "images", "--unused")
+	contains(t, out, desk, "tag", "author")
+	if strings.Contains(out, harbour) {
+		t.Errorf("a used image is listed:\n%s", out)
+	}
+}
+
+func TestUnusedIsRefusedWithoutACompleteRead(t *testing.T) {
+	b := newBlog(t, first)
+	b.key = contentKey
+	b.ok(t, "refresh")
+	contains(t, b.ok(t, "images"), "Content API key")
+	code, out, errs := b.run(t, "images", "--unused")
+	if code != 1 || out != "" {
+		t.Errorf("exit %d, stdout %q", code, out)
+	}
+	contains(t, errs, "Admin API key")
+
+	b = newBlog(t, `{"id":"1","title":"Broken","updated_at":"2026-10-12T08:30:00.000Z","html":"`+strings.Repeat("<div>", 5000)+`"}`)
+	b.ok(t, "refresh")
+	contains(t, b.ok(t, "images"), "1 could not be read completely")
+	if code, _, errs := b.run(t, "images", "--unused"); code != 1 || !strings.Contains(errs, "could not be read completely") {
+		t.Errorf("exit %d, %q", code, errs)
+	}
+}
+
+func TestMistakes(t *testing.T) {
+	b := newBlog(t, first)
+	for _, tt := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{nil, 2, "Usage"},
+		{[]string{"nope"}, 2, `unknown command "nope"`},
+		{[]string{"images", "--nope"}, 2, "nope"},
+		{[]string{"images", "extra"}, 2, "extra"},
+		{[]string{"where-used"}, 2, "image"},
+		{[]string{"images"}, 1, "ghost-images refresh"},
+	} {
+		code, out, errs := b.run(t, tt.args...)
+		if code != tt.code || out != "" || !strings.Contains(errs, tt.want) {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", tt.args, code, out, errs)
+		}
+	}
+	// Asking a question must not leave an empty index behind.
+	if files, _ := filepath.Glob(filepath.Join(b.data, "*", "*")); len(files) != 0 {
+		t.Errorf("files were created: %v", files)
+	}
+
+	b.ok(t, "refresh")
+	if code, _, errs := b.run(t, "where-used", "other.jpg"); code != 1 || !strings.Contains(errs, "other.jpg") {
+		t.Errorf("unknown image: exit %d, %q", code, errs)
+	}
+	b.key = ""
+	b.ok(t, "images") // needs no key
+	if code, _, errs := b.run(t, "refresh"); code != 1 || !strings.Contains(errs, "GHOST_IMAGES_KEY") {
+		t.Errorf("no key: exit %d, %q", code, errs)
+	}
+	var errs bytes.Buffer
+	if code := run(t.Context(), []string{"images"}, func(string) string { return "" }, &errs, &errs); code != 1 || !strings.Contains(errs.String(), "GHOST_IMAGES_URL") {
+		t.Errorf("no address: exit %d, %q", code, errs.String())
+	}
+}
+
+func TestEachSiteHasItsOwnIndex(t *testing.T) {
+	a, b := newBlog(t, first), newBlog(t, second)
+	b.data = a.data
+	a.ok(t, "refresh")
+	b.ok(t, "refresh")
+	if out := b.ok(t, "images"); strings.Contains(out, desk) {
+		t.Errorf("the other site's image is listed:\n%s", out)
+	}
+	files, err := os.ReadDir(filepath.Join(a.data, "ghost-images"))
+	if err != nil || len(files) != 2 {
+		t.Errorf("got %v, %v", files, err)
+	}
+}
+
+func TestHelpAndVersion(t *testing.T) {
+	b := newBlog(t)
+	for _, arg := range []string{"help", "--help", "-h"} {
+		contains(t, b.ok(t, arg), "Usage", "refresh", "images", "where-used", "GHOST_IMAGES_URL", "GHOST_IMAGES_KEY")
+	}
+	contains(t, b.ok(t, "images", "--help"), "--unused")
+	contains(t, b.ok(t, "version"), "dev")
+}

@@ -152,8 +152,8 @@ func TestOriginalURL(t *testing.T) {
 		"/content/images/size/w600/2026/10/a.jpg":                                  "/content/images/2026/10/a.jpg",
 		ext: ext,
 	} {
-		if got := originalURL(in); got != want {
-			t.Errorf("originalURL(%q) = %q, want %q", in, got, want)
+		if got := OriginalURL(in); got != want {
+			t.Errorf("OriginalURL(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
