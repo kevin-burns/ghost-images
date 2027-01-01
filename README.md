@@ -18,7 +18,7 @@ below. They only read your site. This list shows what exists today.
 - [ ] Search and duplicates
 - [x] Audit: missing and weak alt text
 - [x] Audit: social cards
-- [ ] Audits: broken and external images
+- [x] Audits: broken and external images
 - [ ] Local web app
 - [ ] Changes to a site: fill alt text, replace an image
 
@@ -59,6 +59,8 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `where-used <image>` | lists the posts and pages that use an image |
 | `audit alt-text` | lists images with missing or weak alt text, grouped by post |
 | `audit social-cards` | lists posts that have no image of their own when shared, or two that do not match |
+| `audit broken-images` | asks for every image and lists those that do not load |
+| `audit external-images` | lists images that are on someone else's server |
 
 Add `--json` to any of them for scripts. The exit code is 0 for success, 1 if the command failed
 and 2 if the command line was wrong.
@@ -150,9 +152,31 @@ uses the other card's image. `audit social-cards` reports two cases:
 
 Posts that use their feature image for both cards are counted but not reported, because that works.
 
+## Broken and external images
+
+`audit broken-images` asks for each image once, at the address your posts use, and sorts the ones
+that do not load into two lists:
+
+- **Broken:** the server says there is no such image, sends a web page in its place, or no longer
+  exists.
+- **Could not be checked:** the server refused, failed or did not answer. A reader may still see
+  the image, so look at it yourself. If your own computer is offline, every image ends up here.
+
+It sends no key, but each server that holds one of your images sees a request from your computer.
+
+`audit external-images` lists the images in your posts that are on a server you do not control,
+where they can change or disappear without notice. It works from the local index and asks nobody.
+Pictures in link previews are left out, because the linked page chose them.
+
+Pictures chosen with Ghost's Unsplash picker are listed too. Ghost does not copy them: the post
+links to the file on Unsplash's server.
+
+Ghost(Pro) keeps uploads on a server of its own, which many blogs share. So the place that holds
+most of your uploads is counted as yours, and uploads of another blog on that server are listed.
+
 ## The local index
 
-What was read is kept in one SQLite file on your computer. Nothing is sent to any other service.
+What was read is kept in one SQLite file on your computer. None of it is sent anywhere.
 The file holds the titles of your drafts, so on macOS and Linux it is created readable only by you.
 Each site has its own file, in `~/.local/share/ghost-images` (or under `XDG_DATA_HOME` if you set
 it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Delete the file to start again.

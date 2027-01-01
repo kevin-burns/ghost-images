@@ -65,3 +65,15 @@ func TestOriginalIsUnknownWhenTheSiteDoesNotSay(t *testing.T) {
 		}
 	}
 }
+
+func TestStorageOf(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://blog.example/content/images/2026/10/a.jpg":                "https://blog.example",
+		"https://storage.ghost.io/c/ab/cd/id/content/images/2026/10/a.jpg": "https://storage.ghost.io/c/ab/cd/id",
+		"https://photos.example/a.jpg":                                     "",
+	} {
+		if got := StorageOf(in); got != want {
+			t.Errorf("StorageOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

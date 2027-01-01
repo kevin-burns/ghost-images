@@ -38,7 +38,7 @@ func newBlog(t *testing.T, posts ...string) *blog {
 	t.Helper()
 	b := &blog{posts: posts, data: t.TempDir(), key: adminKey}
 	b.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodHead {
+		if !strings.HasPrefix(r.URL.Path, "/ghost/") { // an image
 			if strings.HasSuffix(r.URL.Path, "_o.jpg") {
 				w.Header().Set("Content-Type", "image/jpeg")
 			} else {
@@ -214,6 +214,45 @@ func TestAuditSocialCards(t *testing.T) {
 	}
 	decode(t, b.ok(t, "audit", "social-cards", "--json"), &got)
 	if got.Checked != 3 || got.Both != 1 || len(got.Findings) != 2 || got.Findings[0].Problem != "no-image" || got.Findings[1].Problem != "cards-differ" || got.Findings[1].X != harbour {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestAuditImages(t *testing.T) {
+	b := newBlog(t)
+	// The same server under another name stands in for another site.
+	other := strings.Replace(b.URL, "127.0.0.1", "localhost", 1)
+	loads, missing, external := b.URL+"/content/images/ok_o.jpg", b.URL+"/content/images/lost.jpg", other+"/photos/ext_o.jpg"
+	b.posts = []string{fmt.Sprintf(`{"id":"1","title":"Harbour","url":"%s/harbour/","status":"published","updated_at":"2026-10-12T08:30:00.000Z","feature_image":"%s","html":"<img src='%s'><img src='%s'>"}`, b.URL, loads, missing, external)}
+	b.ok(t, "refresh")
+	b.key = "" // neither needs it
+
+	out := b.ok(t, "audit", "broken-images")
+	contains(t, out, missing, "404", "Harbour", "1 of 3 images", "From 1 posts")
+	if strings.Contains(out, "ok_o.jpg") || strings.Contains(out, "ext_o.jpg") {
+		t.Errorf("an image that loads is reported:\n%s", out)
+	}
+	out = b.ok(t, "audit", "external-images")
+	contains(t, out, "localhost", external, "Harbour", "1 of 3 images")
+	if strings.Contains(out, "lost.jpg") {
+		t.Errorf("an image on the site is reported:\n%s", out)
+	}
+
+	type finding struct {
+		Image, Detail string
+		Uses          []struct{ Document struct{ ID string } }
+	}
+	var got struct {
+		Checked         int
+		Broken, Unknown []finding
+		External        []finding
+	}
+	decode(t, b.ok(t, "audit", "broken-images", "--json"), &got)
+	if got.Checked != 3 || len(got.Broken) != 1 || got.Broken[0].Image != missing || got.Broken[0].Uses[0].Document.ID != "1" || got.Unknown == nil {
+		t.Errorf("got %+v", got)
+	}
+	decode(t, b.ok(t, "audit", "external-images", "--json"), &got)
+	if len(got.External) != 1 || got.External[0].Image != external || got.External[0].Detail != "localhost" {
 		t.Errorf("got %+v", got)
 	}
 }

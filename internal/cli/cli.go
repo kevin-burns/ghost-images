@@ -41,9 +41,13 @@ type App struct {
 	Open func(ctx context.Context, create bool) (Index, error)
 	// Upload maps the address of a resized copy to the address of the upload it was made from.
 	Upload func(imageURL string) string
-	Now    func() time.Time
-	Stdout io.Writer
-	Stderr io.Writer
+	// Storage names the storage an upload is in, or returns "" for any other image.
+	Storage func(imageURL string) string
+	// Checker finds out whether an image loads.
+	Checker audit.Checker
+	Now     func() time.Time
+	Stdout  io.Writer
+	Stderr  io.Writer
 }
 
 const usage = `ghost-images builds a local library of the images on a Ghost site.
@@ -54,6 +58,8 @@ Usage:
   ghost-images where-used <image> [--json]     list the posts and pages that use an image
   ghost-images audit alt-text [--json]         list images with missing or weak alt text
   ghost-images audit social-cards [--json]     list posts whose shared link lacks its own image
+  ghost-images audit broken-images [--json]    ask for every image and list those that do not load
+  ghost-images audit external-images [--json]  list images that are on someone else's server
   ghost-images version
 
 <image> is an address, or a file name such as harbour.jpg.
@@ -307,10 +313,12 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 	})
 }
 
+const audits = "alt-text, social-cards, broken-images or external-images"
+
 func (a App) audit(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("audit", flag.ContinueOnError)
 	asJSON := flags.Bool("json", false, "")
-	got, done, err := a.parse(flags, args, "something to check: alt-text or social-cards")
+	got, done, err := a.parse(flags, args, "something to check: "+audits)
 	if done || err != nil {
 		return err
 	}
@@ -319,8 +327,12 @@ func (a App) audit(ctx context.Context, args []string) error {
 	case "alt-text":
 	case "social-cards":
 		check = a.auditSocialCards
+	case "broken-images":
+		check = a.auditBroken
+	case "external-images":
+		check = a.auditExternal
 	default:
-		return mistake{fmt.Errorf("cannot audit %q; try alt-text or social-cards", got[0])}
+		return mistake{fmt.Errorf("cannot audit %q; try %s", got[0], audits)}
 	}
 	return a.ask(ctx, func(idx Index, cov library.Coverage) error { return check(ctx, idx, cov, *asJSON) })
 }
@@ -394,6 +406,69 @@ func (a App) auditSocialCards(ctx context.Context, idx Index, cov library.Covera
 	fmt.Fprintf(&b, "%d of %d posts and pages need attention. %d use their feature image for both cards, which works.\n%s",
 		len(report.Findings), report.Checked, report.FeatureImage, describe(cov))
 	return a.print(b.String())
+}
+
+func (a App) auditBroken(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
+	uses, err := idx.AllUses(ctx)
+	if err != nil {
+		return err
+	}
+	report, err := audit.Broken(ctx, a.Checker, uses)
+	if err != nil {
+		return fmt.Errorf("check the images: %w", err)
+	}
+	if asJSON {
+		return a.json(struct {
+			Coverage coverageJSON       `json:"coverage"`
+			Checked  int                `json:"checked"`
+			Broken   []imageFindingJSON `json:"broken"`
+			Unknown  []imageFindingJSON `json:"unknown"`
+		}{toJSON(cov), report.Checked, toImageFindingsJSON(report.Broken), toImageFindingsJSON(report.Unknown)})
+	}
+	var b strings.Builder
+	if len(report.Broken) > 0 {
+		b.WriteString("Broken:\n\n")
+		writeImages(&b, report.Broken)
+	}
+	if len(report.Unknown) > 0 {
+		b.WriteString("Could not be checked, so these may be fine:\n\n")
+		writeImages(&b, report.Unknown)
+	}
+	fmt.Fprintf(&b, "Broken: %d of %d images. Could not be checked: %d.\n%s",
+		len(report.Broken), report.Checked, len(report.Unknown), describe(cov))
+	return a.print(b.String())
+}
+
+func (a App) auditExternal(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
+	uses, err := idx.AllUses(ctx)
+	if err != nil {
+		return err
+	}
+	report := audit.External(uses, a.Storage)
+	if asJSON {
+		return a.json(struct {
+			Coverage coverageJSON       `json:"coverage"`
+			Checked  int                `json:"checked"`
+			External []imageFindingJSON `json:"external"`
+		}{toJSON(cov), report.Checked, toImageFindingsJSON(report.Images)})
+	}
+	var b strings.Builder
+	writeImages(&b, report.Images)
+	fmt.Fprintf(&b, "On another server: %d of %d images.\n%s", len(report.Images), report.Checked, describe(cov))
+	return a.print(b.String())
+}
+
+// writeImages prints each image with the reason it is listed and the places that use it.
+func writeImages(b *strings.Builder, images []audit.ImageFinding) {
+	for _, i := range images {
+		fmt.Fprintf(b, "%s\n  %s\n", clean(i.URL), clean(i.Detail))
+		w := tabwriter.NewWriter(b, 0, 0, 2, ' ', 0)
+		for _, p := range i.Uses {
+			_, _ = fmt.Fprintf(w, "  %s\t%s\n", title(p.Document), roleName(p.Use.Role))
+		}
+		_ = w.Flush() // writing to a strings.Builder does not fail
+		b.WriteString("\n")
+	}
 }
 
 func cardImage(imageURL string) string {
@@ -553,6 +628,24 @@ type cardFindingJSON struct {
 	Facebook string       `json:"facebook"`
 	X        string       `json:"x"`
 	Document documentJSON `json:"document"`
+}
+
+type imageFindingJSON struct {
+	Image  string    `json:"image"`
+	Detail string    `json:"detail"`
+	Uses   []useJSON `json:"uses"`
+}
+
+func toImageFindingsJSON(images []audit.ImageFinding) []imageFindingJSON {
+	out := []imageFindingJSON{}
+	for _, i := range images {
+		j := imageFindingJSON{Image: i.URL, Detail: i.Detail}
+		for _, p := range i.Uses {
+			j.Uses = append(j.Uses, toUseJSON(p))
+		}
+		out = append(out, j)
+	}
+	return out
 }
 
 type findingJSON struct {
