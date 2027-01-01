@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -67,8 +68,10 @@ type Suggestion struct {
 // Store keeps suggestions. A place has at most one.
 type Store interface {
 	Suggestions(context.Context) ([]Suggestion, error)
-	// Suggest adds a suggestion, whose ID is ignored.
+	// Suggest adds a suggestion, whose ID is ignored. If the place has one already, that one stays.
 	Suggest(context.Context, Suggestion) error
+	// Decide records the text, author and state of suggestions: all of them or none.
+	Decide(context.Context, []Suggestion) error
 }
 
 // Request says what to ask for.
@@ -108,7 +111,7 @@ type Run struct {
 	Progress func(n, of int, p library.Placement)
 }
 
-// maxFailures in a row mean that the cause is not the image.
+// maxFailures of the model in a row mean that the cause is not the image.
 const maxFailures = 3
 
 // Do asks the model about each place that has no suggestion yet, whatever was decided about it.
@@ -146,18 +149,30 @@ func (r Run) Do(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	// A post can have been unpublished since the last refresh. What counts is its state now.
+	todo = slices.DeleteFunc(todo, func(p library.Placement) bool {
+		now, ok := current[useOf(p)]
+		left := ok && now.Document.Status != "published" && !req.Drafts
+		if left {
+			res.Drafts++
+		}
+		return left
+	})
 	inARow := 0
 	for n, p := range todo {
 		if r.Progress != nil {
 			r.Progress(n+1, len(todo), p)
 		}
-		text, err := r.text(ctx, current, p)
+		text, asked, err := r.text(ctx, current, p)
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
 		if err != nil {
 			res.Failures = append(res.Failures, Failure{p, err})
-			if inARow++; inARow == maxFailures && n+1 < len(todo) {
+			if asked {
+				inARow++
+			}
+			if inARow == maxFailures && n+1 < len(todo) {
 				res.Stopped = true
 				return res, nil
 			}
@@ -179,6 +194,10 @@ type use struct {
 	alt string
 }
 
+func useOf(p library.Placement) use {
+	return use{PlaceOf(p), p.Use.Alt}
+}
+
 // read gets the documents again, because the index does not keep the text around an image.
 func (r Run) read(ctx context.Context, places []library.Placement) (map[use]library.Placement, error) {
 	var refs []library.Ref
@@ -196,7 +215,7 @@ func (r Run) read(ctx context.Context, places []library.Placement) (map[use]libr
 		}
 		for _, u := range d.Images {
 			p := library.Placement{Document: d, Use: u}
-			if key := (use{PlaceOf(p), u.Alt}); out[key].Use.URL == "" {
+			if key := useOf(p); out[key].Use.URL == "" {
 				out[key] = p
 			}
 		}
@@ -204,29 +223,30 @@ func (r Run) read(ctx context.Context, places []library.Placement) (map[use]libr
 	return out, nil
 }
 
-func (r Run) text(ctx context.Context, current map[use]library.Placement, old library.Placement) (string, error) {
-	p, ok := current[use{PlaceOf(old), old.Use.Alt}]
+// text also says whether the model was asked, because only then can it be the model that fails.
+func (r Run) text(ctx context.Context, current map[use]library.Placement, old library.Placement) (text string, asked bool, err error) {
+	p, ok := current[useOf(old)]
 	if !ok {
-		return "", errors.New("the post has changed since the last refresh; run refresh first")
+		return "", false, errors.New("the post has changed since the last refresh; run refresh first")
 	}
 	// The file the post uses, not the original: its metadata has been removed.
 	image, err := r.Files.Read(ctx, p.Use.URL)
 	if err != nil {
-		return "", fmt.Errorf("read the image: %w", err)
+		return "", false, fmt.Errorf("read the image: %w", err)
 	}
 	answer, err := r.Model.Ask(ctx, question(p), image)
 	if err != nil {
-		return "", err
+		return "", true, err
 	}
-	text := altText(answer)
+	text = altText(answer)
 	if len([]rune(text)) > MaxLength {
 		// Models do not count letters well. A second request is usually enough.
 		if answer, err = r.Model.Ask(ctx, shorten(text), image); err != nil {
-			return "", err
+			return "", true, err
 		}
 		text = altText(answer)
 	}
-	return text, Check(p.Use, text)
+	return text, true, Check(p.Use, text)
 }
 
 // MaxLength is what Ghost accepts for a feature image. It is a good limit everywhere, because a
@@ -341,6 +361,47 @@ func List(ctx context.Context, store Store, findings []audit.Finding) ([]Item, e
 		}
 	}
 	return out, nil
+}
+
+// Accept, Reject and Edit change suggestions as the owner decides. They return the suggestions
+// they are about, and change nothing if one of them does not exist.
+func Accept(ctx context.Context, store Store, items []Item, ids []int64) ([]Item, error) {
+	return decide(ctx, store, items, ids, func(i *Item) error { i.State = Accepted; return nil })
+}
+
+// Reject is described at Accept.
+func Reject(ctx context.Context, store Store, items []Item, ids []int64) ([]Item, error) {
+	return decide(ctx, store, items, ids, func(i *Item) error { i.State = Rejected; return nil })
+}
+
+// Edit accepts a suggestion with a text of the owner's own, and keeps by as its author.
+func Edit(ctx context.Context, store Store, items []Item, id int64, text, by string) ([]Item, error) {
+	text = oneLine(text)
+	return decide(ctx, store, items, []int64{id}, func(i *Item) error {
+		i.Text, i.By, i.State = text, by, Accepted
+		return Check(i.Placement.Use, text)
+	})
+}
+
+func decide(ctx context.Context, store Store, items []Item, ids []int64, change func(*Item) error) ([]Item, error) {
+	byID := map[int64]Item{}
+	for _, i := range items {
+		byID[i.ID] = i
+	}
+	var chosen []Item
+	var decisions []Suggestion
+	for _, id := range ids {
+		i, ok := byID[id]
+		if !ok {
+			return nil, fmt.Errorf("there is no suggestion %d", id)
+		}
+		if err := change(&i); err != nil {
+			return nil, err
+		}
+		chosen = append(chosen, i)
+		decisions = append(decisions, i.Suggestion)
+	}
+	return chosen, store.Decide(ctx, decisions)
 }
 
 // ErrModel is returned by ParseModel.

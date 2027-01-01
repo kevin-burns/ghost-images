@@ -161,21 +161,18 @@ func Ollama(ctx context.Context, address, name string) (*Model, error) {
 	}
 	found := false
 	m := &Model{name: "ollama/" + name}
-	if host := u.Hostname(); host != "localhost" && !net.ParseIP(host).IsLoopback() {
-		m.where = "the Ollama server " + host
-	}
+	cloud := false
 	for _, x := range list.Models {
 		if x.Name == full {
 			found = true
 			// Only the list says that a model runs elsewhere. The name is a second sign.
-			if x.RemoteHost != "" || strings.HasSuffix(full, "cloud") {
-				m.where = "Ollama's cloud"
-			}
+			cloud = x.RemoteHost != "" || strings.HasSuffix(full, "cloud")
 		}
 	}
 	if !found {
 		return nil, fmt.Errorf("the Ollama server has no model %s; get it with: ollama pull %s", name, name)
 	}
+	m.where = receivers(u.Hostname(), cloud)
 	var show struct {
 		Capabilities []string `json:"capabilities"`
 		Thinking     struct {
@@ -217,6 +214,21 @@ func Ollama(ctx context.Context, address, name string) (*Model, error) {
 		return complete(answer.Message.Content, answer.DoneReason)
 	}
 	return m, nil
+}
+
+// receivers names whoever gets what is sent to an Ollama server, or nobody if it stays here.
+func receivers(host string, cloud bool) string {
+	server := ""
+	if host != "localhost" && !net.ParseIP(host).IsLoopback() {
+		server = "the Ollama server " + host
+	}
+	switch {
+	case cloud && server != "":
+		return "Ollama's cloud, through " + server
+	case cloud:
+		return "Ollama's cloud"
+	}
+	return server
 }
 
 // leastThinking picks from the values that a model offers: false, or else a level. A model that

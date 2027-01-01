@@ -87,6 +87,54 @@ func TestOllama(t *testing.T) {
 	}
 }
 
+func TestReceivers(t *testing.T) {
+	for _, tt := range []struct {
+		host  string
+		cloud bool
+		want  string
+	}{
+		{"localhost", false, ""}, {"127.0.0.1", false, ""}, {"::1", false, ""},
+		{"127.0.0.1", true, "Ollama's cloud"},
+		{"ai.example", false, "the Ollama server ai.example"},
+		{"ai.example", true, "Ollama's cloud, through the Ollama server ai.example"},
+	} {
+		if got := receivers(tt.host, tt.cloud); got != tt.want {
+			t.Errorf("%s, cloud %v: got %q", tt.host, tt.cloud, got)
+		}
+	}
+}
+
+func TestOllamaFailures(t *testing.T) {
+	for _, tt := range []struct {
+		status       int
+		answer, want string
+	}{
+		{500, `{"error":"out of memory"}`, "out of memory"},
+		{200, `{"message":{"content":"ALT: Bo"},"done_reason":"length"}`, "did not finish"},
+		{200, `<html>`, "not what was expected"},
+	} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/tags":
+				_, _ = io.WriteString(w, `{"models":[{"name":"m:latest"}]}`)
+			case "/api/show":
+				_, _ = io.WriteString(w, `{"capabilities":["vision"]}`)
+			default:
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, tt.answer)
+			}
+		}))
+		m, err := Ollama(t.Context(), s.URL, "m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Ask(t.Context(), "What?", picture); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%d %s: got %v", tt.status, tt.answer, err)
+		}
+		s.Close()
+	}
+}
+
 func TestMistral(t *testing.T) {
 	const key = "not-a-real-key"
 	var efforts []any

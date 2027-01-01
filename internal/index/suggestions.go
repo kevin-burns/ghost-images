@@ -34,7 +34,8 @@ func (x *Index) Suggestions(ctx context.Context) ([]suggest.Suggestion, error) {
 // Suggest implements suggest.Store.
 func (x *Index) Suggest(ctx context.Context, s suggest.Suggestion) error {
 	_, err := x.db.ExecContext(ctx, `INSERT INTO suggestions (kind, document, image, role, text, made_by, at, state)
-		VALUES (?, ?, (SELECT id FROM images WHERE url = ?), ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, (SELECT id FROM images WHERE url = ?), ?, ?, ?, ?, ?)
+		ON CONFLICT (kind, document, image, role) DO NOTHING`,
 		s.Document.Kind, s.Document.ID, s.Image, s.Role, s.Text, s.By, stamp(s.At), s.State)
 	if err != nil {
 		return fmt.Errorf("keep suggestion: %w", err)
@@ -42,8 +43,7 @@ func (x *Index) Suggest(ctx context.Context, s suggest.Suggestion) error {
 	return nil
 }
 
-// Decide records the owner's decisions: the text, its author and the state of each suggestion.
-// It records all of them or none.
+// Decide implements suggest.Store.
 func (x *Index) Decide(ctx context.Context, decisions []suggest.Suggestion) error {
 	err := x.inTx(ctx, func(tx *sql.Tx) error {
 		for _, s := range decisions {

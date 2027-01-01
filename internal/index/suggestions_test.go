@@ -22,8 +22,10 @@ func TestSuggestionsSurviveARefresh(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := x.Suggest(t.Context(), a); err == nil {
-		t.Error("a place has two suggestions")
+	second := a
+	second.Text = "From a run at the same time"
+	if err := x.Suggest(t.Context(), second); err != nil {
+		t.Error(err)
 	}
 	unknown := a
 	unknown.Image = "unknown"

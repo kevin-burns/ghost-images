@@ -47,6 +47,9 @@ func (w *world) Documents(_ context.Context, refs []library.Ref) iter.Seq2[libra
 }
 
 func (w *world) Read(_ context.Context, address string) (Image, error) {
+	if strings.HasSuffix(address, ".svg") {
+		return Image{}, errors.New("not that kind")
+	}
 	return Image{"image/jpeg", []byte(address)}, nil
 }
 func (w *world) Name() string { return "test/model" }
@@ -66,6 +69,8 @@ func (w *world) Suggest(_ context.Context, s Suggestion) error {
 	}
 	return nil
 }
+
+func (w *world) Decide(context.Context, []Suggestion) error { return nil }
 
 // findings is what the audit says about the documents.
 func (w *world) findings() []audit.Finding {
@@ -181,6 +186,26 @@ func TestAChangedPostIsNotGuessedAbout(t *testing.T) {
 	res, err := w.run().Do(t.Context(), Request{Findings: findings})
 	if err != nil || len(res.Failures) != 2 || len(w.asked) != 0 {
 		t.Errorf("got %+v, %v; asked %v", res, err, w.asked)
+	}
+}
+
+func TestAPostUnpublishedSinceTheRefreshIsADraft(t *testing.T) {
+	w := &world{docs: []library.Document{document("1", "published", image("a.jpg")), document("2", "published", image("b.jpg"))}}
+	findings := w.findings()
+	w.docs[0].Status = "draft"
+	res, err := w.run().Do(t.Context(), Request{Findings: findings})
+	if err != nil || res.Drafts != 1 || len(res.Failures) != 0 || !reflect.DeepEqual(w.asked, []string{"b.jpg"}) {
+		t.Errorf("got %+v, %v; asked %v", res, err, w.asked)
+	}
+	if res, err = w.run().Do(t.Context(), Request{Findings: findings, Drafts: true}); err != nil || len(res.Added) != 1 {
+		t.Errorf("drafts: got %+v, %v", res, err)
+	}
+}
+
+func TestFilesThatCannotBeDescribedDoNotStopARun(t *testing.T) {
+	w := &world{docs: []library.Document{document("1", "published", image("a.svg"), image("b.svg"), image("c.svg"), image("d.jpg"))}}
+	if res := do(t, w, Request{}); res.Stopped || len(res.Failures) != 3 || len(res.Added) != 1 {
+		t.Errorf("got %+v", res)
 	}
 }
 

@@ -30,7 +30,6 @@ type Index interface {
 	Search(ctx context.Context, words string) ([]library.Image, error)
 	SetDecorative(ctx context.Context, imageURL string, on bool) error
 	suggest.Store
-	Decide(context.Context, []suggest.Suggestion) error
 	Setting(ctx context.Context, name string) (string, error)
 	SetSetting(ctx context.Context, name, value string) error
 	Documents(context.Context) ([]library.Document, error)
@@ -73,7 +72,7 @@ Usage:
   ghost-images decorative [--undo] <image>...  mark images that need no alt text
   ghost-images decorative [--json]             list the images marked as decorative
   ghost-images suggest [--model <model>] [--drafts] [--limit <n>] [--json]
-                                               ask a model for the missing alt texts
+                                               ask a model for missing or weak alt texts
   ghost-images suggestions [--json]            list the suggested alt texts
   ghost-images suggestions accept <n>...       accept suggestions; reject <n>... rejects them
   ghost-images suggestions edit <n> <text>     accept a suggestion with your own text

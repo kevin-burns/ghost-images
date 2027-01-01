@@ -172,6 +172,16 @@ func TestSuggestLeavesDraftsOut(t *testing.T) {
 	}
 }
 
+func TestSuggestLeavesOutAPostThatIsNowADraft(t *testing.T) {
+	b, o := newSuggest(t, "a.png")
+	b.posts = []string{post(b, "1", "draft", "a.png")} // without a refresh
+	code, out, errs := b.run(t, "suggest", "--model", "ollama/far")
+	if _, asked := o.seen(); code != 0 || len(asked) != 0 || strings.Contains(errs, "sent to") {
+		t.Errorf("exit %d, asked %v, stderr %q", code, asked, errs)
+	}
+	contains(t, out, "0 new suggestions", "1 place in drafts left out")
+}
+
 func TestSuggestLimit(t *testing.T) {
 	b, o := newSuggest(t, "a.png", "b.png", "c.png")
 	contains(t, b.suggest(t, "--model", "ollama/seer", "--limit", "2"), "2 new suggestions")
@@ -305,8 +315,8 @@ func TestSuggestWithoutAUsableAnswer(t *testing.T) {
 				if code != 1 || strings.Contains(errs, notTried) != tt.stopped {
 					t.Errorf("exit %d, stderr %q", code, errs)
 				}
-				// "No usable answer" would not be true after a usable one.
-				if tt.added > 0 && strings.Contains(errs, "no usable answer") {
+				// This would not be true after a usable answer.
+				if tt.added > 0 && strings.Contains(errs, "no place got a suggestion") {
 					t.Errorf("stderr %q", errs)
 				}
 				if !asJSON {

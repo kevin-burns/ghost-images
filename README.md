@@ -215,14 +215,17 @@ true of an Ollama server on another machine. In these cases `suggest` names the 
 first question, and does not wait for you to confirm.
 
 Posts and pages that are not published, such as drafts, are left out unless you add `--drafts`.
-With it, their images and text are sent too.
+With it, their images and text are sent too. Each post is read again at the start of a run, so one
+that you have unpublished since the last refresh is left out as well. Published posts for members
+only are not drafts: if your key can read them, they are sent.
 
 ### Runs
 
 `--limit <n>` asks about at most `n` places. A place that has a suggestion is not asked again,
 whether the suggestion is open, accepted or rejected. A place that got none is tried again on the
 next run. If a post has changed since the last refresh so that its image or alt text no longer
-matches, run `refresh` first. A run stops after three failures in a row.
+matches, run `refresh` first. A run stops when the model fails three times in a row. A file that
+cannot be described, such as an SVG, does not count towards that.
 
 ### Reviewing
 

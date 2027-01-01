@@ -108,10 +108,10 @@ func (a App) suggest(ctx context.Context, args []string) error {
 			return err
 		}
 		if res.Stopped {
-			return errors.New("several places in a row failed, so the rest was not tried")
+			return errors.New("the model failed several times in a row, so the rest was not tried")
 		}
 		if len(res.Added) == 0 && len(res.Failures) > 0 {
-			return errors.New("the model gave no usable answer")
+			return errors.New("no place got a suggestion")
 		}
 		return nil
 	})
@@ -165,7 +165,7 @@ func (a App) suggestions(ctx context.Context, args []string) error {
 			if len(got) != 2 {
 				return mistake{errors.New(`suggestions edit needs a number and a text in quotes`)}
 			}
-			got, text = got[:1], strings.Join(strings.Fields(clean(got[1])), " ")
+			got, text = got[:1], got[1]
 		default:
 			return mistake{fmt.Errorf("unknown action %q; try accept, reject or edit", action)}
 		}
@@ -189,10 +189,16 @@ func (a App) suggestions(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		if action != "" {
-			if items, err = decide(ctx, idx, items, action, ids, text); err != nil {
-				return err
-			}
+		switch action {
+		case "accept":
+			items, err = suggest.Accept(ctx, idx, items, ids)
+		case "reject":
+			items, err = suggest.Reject(ctx, idx, items, ids)
+		case "edit":
+			items, err = suggest.Edit(ctx, idx, items, ids[0], text, "you")
+		}
+		if err != nil {
+			return err
 		}
 		if *asJSON {
 			out := []suggestionJSON{}
@@ -216,36 +222,6 @@ func (a App) suggestions(ctx context.Context, args []string) error {
 		}
 		return a.print(b.String())
 	})
-}
-
-// decide records the owner's decision and returns the suggestions it is about.
-func decide(ctx context.Context, idx Index, items []suggest.Item, action string, ids []int64, text string) ([]suggest.Item, error) {
-	byID := map[int64]suggest.Item{}
-	for _, i := range items {
-		byID[i.ID] = i
-	}
-	var chosen []suggest.Item
-	var decisions []suggest.Suggestion
-	for _, id := range ids {
-		i, ok := byID[id]
-		if !ok {
-			return nil, fmt.Errorf("there is no suggestion %d", id)
-		}
-		switch action {
-		case "accept":
-			i.State = suggest.Accepted
-		case "reject":
-			i.State = suggest.Rejected
-		case "edit":
-			if err := suggest.Check(i.Placement.Use, text); err != nil {
-				return nil, err
-			}
-			i.Text, i.By, i.State = text, "you", suggest.Accepted
-		}
-		chosen = append(chosen, i)
-		decisions = append(decisions, i.Suggestion)
-	}
-	return chosen, idx.Decide(ctx, decisions)
 }
 
 type suggestionJSON struct {
