@@ -26,6 +26,7 @@ type Index interface {
 	Coverage(context.Context) (library.Coverage, error)
 	WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error)
 	AllUses(context.Context) ([]library.Placement, error)
+	Documents(context.Context) ([]library.Document, error)
 	Close() error
 }
 
@@ -52,6 +53,7 @@ Usage:
   ghost-images images [--unused] [--json]      list the images and how often each is used
   ghost-images where-used <image> [--json]     list the posts and pages that use an image
   ghost-images audit alt-text [--json]         list images with missing or weak alt text
+  ghost-images audit social-cards [--json]     list posts whose shared link lacks its own image
   ghost-images version
 
 <image> is an address, or a file name such as harbour.jpg.
@@ -308,52 +310,97 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 func (a App) audit(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("audit", flag.ContinueOnError)
 	asJSON := flags.Bool("json", false, "")
-	got, done, err := a.parse(flags, args, "something to check: alt-text")
+	got, done, err := a.parse(flags, args, "something to check: alt-text or social-cards")
 	if done || err != nil {
 		return err
 	}
-	if got[0] != "alt-text" {
-		return mistake{fmt.Errorf("cannot audit %q; try: alt-text", got[0])}
+	check := a.auditAltText
+	switch got[0] {
+	case "alt-text":
+	case "social-cards":
+		check = a.auditSocialCards
+	default:
+		return mistake{fmt.Errorf("cannot audit %q; try alt-text or social-cards", got[0])}
 	}
-	return a.ask(ctx, func(idx Index, cov library.Coverage) error {
-		uses, err := idx.AllUses(ctx)
-		if err != nil {
-			return err
+	return a.ask(ctx, func(idx Index, cov library.Coverage) error { return check(ctx, idx, cov, *asJSON) })
+}
+
+func (a App) auditAltText(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
+	uses, err := idx.AllUses(ctx)
+	if err != nil {
+		return err
+	}
+	report := audit.AltText(uses)
+	if asJSON {
+		findings := []findingJSON{}
+		for _, f := range report.Findings {
+			findings = append(findings, findingJSON{string(f.Problem), toUseJSON(f.Placement)})
 		}
-		report := audit.AltText(uses)
-		if *asJSON {
-			findings := []findingJSON{}
-			for _, f := range report.Findings {
-				findings = append(findings, findingJSON{string(f.Problem), toUseJSON(f.Placement)})
+		return a.json(struct {
+			Coverage coverageJSON  `json:"coverage"`
+			Checked  int           `json:"checked"`
+			Findings []findingJSON `json:"findings"`
+		}{toJSON(cov), report.Checked, findings})
+	}
+	if len(report.Findings) == 0 {
+		return a.print(fmt.Sprintf("No problems found in %s.\n%s", places(report.Checked), describe(cov)))
+	}
+	var b strings.Builder
+	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	var last library.Ref
+	for i, f := range report.Findings {
+		d, u := f.Placement.Document, f.Placement.Use
+		if i == 0 || d.Ref() != last {
+			_ = w.Flush() // writing to a strings.Builder does not fail
+			if i > 0 {
+				b.WriteString("\n")
 			}
-			return a.json(struct {
-				Coverage coverageJSON  `json:"coverage"`
-				Checked  int           `json:"checked"`
-				Findings []findingJSON `json:"findings"`
-			}{toJSON(cov), report.Checked, findings})
+			fmt.Fprintf(&b, "%s\n%s\n", title(d), clean(d.URL))
+			last = d.Ref()
 		}
-		if len(report.Findings) == 0 {
-			return a.print(fmt.Sprintf("No problems found in %s.\n%s", places(report.Checked), describe(cov)))
+		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", problemText(f), roleName(u.Role), clean(path.Base(u.URL)))
+	}
+	_ = w.Flush()
+	fmt.Fprintf(&b, "\n%d of %s need attention. %s", len(report.Findings), places(report.Checked), describe(cov))
+	return a.print(b.String())
+}
+
+func (a App) auditSocialCards(ctx context.Context, idx Index, cov library.Coverage, asJSON bool) error {
+	docs, err := idx.Documents(ctx)
+	if err != nil {
+		return err
+	}
+	report := audit.SocialCards(docs)
+	if asJSON {
+		findings := []cardFindingJSON{}
+		for _, f := range report.Findings {
+			findings = append(findings, cardFindingJSON{string(f.Problem), f.Facebook, f.X, toDocumentJSON(f.Document)})
 		}
-		var b strings.Builder
-		w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-		var last library.Ref
-		for i, f := range report.Findings {
-			d, u := f.Placement.Document, f.Placement.Use
-			if i == 0 || d.Ref() != last {
-				_ = w.Flush() // writing to a strings.Builder does not fail
-				if i > 0 {
-					b.WriteString("\n")
-				}
-				fmt.Fprintf(&b, "%s\n%s\n", title(d), clean(d.URL))
-				last = d.Ref()
-			}
-			_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", problemText(f), roleName(u.Role), clean(path.Base(u.URL)))
+		return a.json(struct {
+			Coverage     coverageJSON      `json:"coverage"`
+			Checked      int               `json:"checked"`
+			FeatureImage int               `json:"feature_image_for_both"`
+			Findings     []cardFindingJSON `json:"findings"`
+		}{toJSON(cov), report.Checked, report.FeatureImage, findings})
+	}
+	var b strings.Builder
+	for _, f := range report.Findings {
+		fmt.Fprintf(&b, "%s\n%s\n", title(f.Document), clean(f.Document.URL))
+		if f.Problem == audit.CardsDiffer {
+			b.WriteString("  the two cards show different images, and only one of them was set\n")
 		}
-		_ = w.Flush()
-		fmt.Fprintf(&b, "\n%d of %s need attention. %s", len(report.Findings), places(report.Checked), describe(cov))
-		return a.print(b.String())
-	})
+		fmt.Fprintf(&b, "  Facebook card: %s\n  X card:        %s\n\n", cardImage(f.Facebook), cardImage(f.X))
+	}
+	fmt.Fprintf(&b, "%d of %d posts and pages need attention. %d use their feature image for both cards, which works.\n%s",
+		len(report.Findings), report.Checked, report.FeatureImage, describe(cov))
+	return a.print(b.String())
+}
+
+func cardImage(imageURL string) string {
+	if imageURL == "" {
+		return "no image of its own; Ghost shows the site-wide one, if there is one"
+	}
+	return clean(path.Base(imageURL))
 }
 
 func places(n int) string {
@@ -493,8 +540,19 @@ func toUseJSON(p library.Placement) useJSON {
 	d, u := p.Document, p.Use
 	return useJSON{
 		Image: u.URL, Role: string(u.Role), Alt: u.Alt, Caption: u.Caption,
-		Document: documentJSON{d.ID, string(d.Kind), d.Title, d.URL, d.Status, d.UpdatedAt},
+		Document: toDocumentJSON(d),
 	}
+}
+
+func toDocumentJSON(d library.Document) documentJSON {
+	return documentJSON{d.ID, string(d.Kind), d.Title, d.URL, d.Status, d.UpdatedAt}
+}
+
+type cardFindingJSON struct {
+	Problem  string       `json:"problem"`
+	Facebook string       `json:"facebook"`
+	X        string       `json:"x"`
+	Document documentJSON `json:"document"`
 }
 
 type findingJSON struct {

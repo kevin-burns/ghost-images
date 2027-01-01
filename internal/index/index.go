@@ -308,6 +308,35 @@ func (x *Index) AllUses(ctx context.Context) ([]library.Placement, error) {
 	return x.placements(ctx, ``)
 }
 
+// Documents lists every document with its images, by title. Ones without images are included.
+func (x *Index) Documents(ctx context.Context) ([]library.Document, error) {
+	uses, err := x.AllUses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	images := map[library.Ref][]library.ImageUse{}
+	for _, p := range uses {
+		images[p.Document.Ref()] = append(images[p.Document.Ref()], p.Use)
+	}
+	var out []library.Document
+	err = x.each(ctx, func(r *sql.Rows) error {
+		var d library.Document
+		var at string
+		if err := r.Scan(&d.Kind, &d.ID, &d.Title, &d.URL, &d.Status, &at, &d.Unread); err != nil {
+			return err
+		}
+		var err error
+		d.UpdatedAt, err = time.Parse(time.RFC3339Nano, at)
+		d.Images = images[d.Ref()]
+		out = append(out, d)
+		return err
+	}, `SELECT kind, id, title, url, status, updated_at, unread FROM documents ORDER BY title, kind, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list documents: %w", err)
+	}
+	return out, nil
+}
+
 func (x *Index) placements(ctx context.Context, where string, args ...any) ([]library.Placement, error) {
 	var out []library.Placement
 	err := x.each(ctx, func(r *sql.Rows) error {

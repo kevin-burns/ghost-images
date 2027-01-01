@@ -40,6 +40,7 @@ Ghost's own Content and Admin APIs.
 | An upload is stored twice: processed under its own name (at most 2000 pixels wide, JPEG at 80%, metadata removed) and untouched with `_o` added | docs.ghost.org/config, "Image optimization"; `images.js` in the Ghost source | verified live 2027-01-01: 93 of 93 images on one site have an `_o` file, and 49 of those have more pixels |
 | Older versions put `_o` before the number: `photo_o-2.jpg`, not `photo-2_o.jpg` | `getOriginalImagePath` in the Ghost source | read 2027-01-01; covered by a unit test |
 | The API never mentions the `_o` file, so the only way to know is to ask for it | Admin API images pages | verified from docs 2027-01-01 |
+| A card uses its own image, then the feature image, then a site-wide one, and never the other card's | `og-image` and `twitter-image` in the Ghost source | read 2027-01-01 |
 | `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
 | A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
 
@@ -97,8 +98,9 @@ safeguards in decision 6 exist and are tested.
    short one is not a problem. With a model configured, a suggested text the user approves.
 10. **Search by content**: with a model configured, a short description of each image, indexed
     so images can be found by what they show.
-11. **Social card coverage**: posts with no feature image, or no og or Twitter image (Ghost falls
-    back to the feature image silently).
+11. **Social card coverage**: posts where a card has no image of the post's own, and posts where
+    only one card was set and the other falls back to a different picture. Falling back to the
+    feature image for both is counted, not reported: it works.
 12. **Broken and external images**: references that fail, and images served from another host.
 13. **Agent mode**: `--json` on every command.
 
