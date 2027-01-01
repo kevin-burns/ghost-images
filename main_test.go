@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,6 +42,16 @@ func newBlog(t *testing.T, posts ...string) *blog {
 		if !strings.HasPrefix(r.URL.Path, "/ghost/") { // an image
 			if strings.HasSuffix(r.URL.Path, "_o.jpg") {
 				w.Header().Set("Content-Type", "image/jpeg")
+				content := "a picture"
+				switch {
+				case strings.Contains(r.URL.Path, "/11/"):
+					content = "a later picture"
+				case strings.Contains(r.URL.Path, "harbour"):
+					content = "a harbour"
+				case strings.Contains(r.URL.Path, "barn"):
+					content = "a red barn"
+				}
+				_, _ = io.WriteString(w, content)
 			} else {
 				w.WriteHeader(http.StatusNotFound)
 			}
@@ -257,6 +268,67 @@ func TestAuditImages(t *testing.T) {
 	}
 }
 
+func TestSearch(t *testing.T) {
+	b := newBlog(t, first)
+	b.ok(t, "refresh")
+	b.key = ""
+	dir := b.URL + "/content/images/2026/10/"
+	b.posts = []string{fmt.Sprintf(`{"id":"1","title":"Coast","url":"%s/coast/","status":"published","updated_at":"2026-10-13T08:30:00.000Z","html":"<img src='%sboats.jpg' alt='Nets on the quay'><img src='%sbarn.jpg'>"}`, b.URL, dir, dir)}
+	b.key = adminKey
+	b.ok(t, "refresh")
+
+	out := b.ok(t, "search", "quay", "boat") // one word from the alt text and one from the name
+	contains(t, out, dir+"boats.jpg", "Coast", "alt: Nets on the quay", "1 image ")
+	if strings.Contains(out, "barn.jpg") {
+		t.Errorf("found an image without the words:\n%s", out)
+	}
+	contains(t, b.ok(t, "search", "lighthouse"), "0 images")
+
+	var got struct {
+		Images []struct {
+			Image, Original string
+			Uses            []struct{ Alt string }
+		}
+	}
+	decode(t, b.ok(t, "search", "quay", "--json"), &got)
+	if len(got.Images) != 1 || got.Images[0].Image != dir+"boats.jpg" || got.Images[0].Original != dir+"boats_o.jpg" || len(got.Images[0].Uses) != 1 || got.Images[0].Uses[0].Alt != "Nets on the quay" {
+		t.Errorf("got %+v", got)
+	}
+	decode(t, b.ok(t, "search", "lighthouse", "--json"), &got)
+	if got.Images == nil || len(got.Images) != 0 {
+		t.Errorf("got %+v, want an empty list", got)
+	}
+}
+
+func TestAuditDuplicates(t *testing.T) {
+	b := newBlog(t)
+	// In the stand-in both harbours are the same file, and the two boats are not.
+	dir := b.URL + "/content/images/2026/"
+	b.posts = []string{fmt.Sprintf(`{"id":"1","title":"Coast","url":"%[1]s/coast/","status":"published","updated_at":"2026-10-13T08:30:00.000Z",
+		"html":"<img src='%[2]s10/harbour.jpg'><img src='%[2]s10/harbour-1.jpg'><img src='%[2]s10/boats.jpg'><img src='%[2]s11/boats.jpg'><img src='%[2]s10/barn.jpg'>"}`, b.URL, dir)}
+	b.ok(t, "refresh")
+	b.key = ""
+	out := b.ok(t, "audit", "duplicates")
+	contains(t, out, "Same file", "harbour.jpg", "harbour-1.jpg", "Same name", "10/boats.jpg", "11/boats.jpg", "5 images")
+	if strings.Contains(out, "barn.jpg") {
+		t.Errorf("an image without a twin is reported:\n%s", out)
+	}
+	type image struct {
+		URL  string
+		Uses int
+	}
+	var got struct {
+		Checked  int
+		SameFile [][]image `json:"same_file"`
+		SameName [][]image `json:"same_name"`
+		Unknown  []struct{ Image string }
+	}
+	decode(t, b.ok(t, "audit", "duplicates", "--json"), &got)
+	if got.Checked != 5 || len(got.SameFile) != 1 || len(got.SameFile[0]) != 2 || got.SameFile[0][0].Uses != 1 || len(got.SameName) != 1 || got.Unknown == nil || len(got.Unknown) != 0 {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestUnused(t *testing.T) {
 	b := newBlog(t, first, second)
 	b.ok(t, "refresh")
@@ -301,6 +373,8 @@ func TestMistakes(t *testing.T) {
 		{[]string{"images", "--nope"}, 2, "nope"},
 		{[]string{"images", "extra"}, 2, "extra"},
 		{[]string{"where-used"}, 2, "image"},
+		{[]string{"search"}, 2, "word"},
+		{[]string{"search", "--json", "..."}, 2, "word"},
 		{[]string{"images"}, 1, "ghost-images refresh"},
 	} {
 		code, out, errs := b.run(t, tt.args...)

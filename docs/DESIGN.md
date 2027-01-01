@@ -83,7 +83,7 @@ safeguards in decision 6 exist and are tested.
    body can change without it (see the facts table), so a full refresh stays available. A
    refresh lists every id and time first, so it also finds deleted posts. It reads everything
    again when the key sees more or less than the last one did.
-3. **Search**: by caption, alt text, filename, credit, folder and note.
+3. **Search**: by caption, alt text and filename; credit, folder and note when item 6 exists.
 4. **Where used**: every post, page and feature image that uses an image. An image stays in the
    index after its last use, and that is the only way an unused one is found: Ghost does not
    list uploads, so images already unused before the first refresh stay unknown. "Unused" means
@@ -92,8 +92,9 @@ safeguards in decision 6 exist and are tested.
 5. **Copy card**: put a ready Ghost image card (image, caption, alt text) on the clipboard.
 6. **Organise**: photographer credit, folders, notes, and hiding an image from views. Stored in
    the local index only; nothing is written to Ghost.
-7. **Duplicates**: flagged by filename and by image content, and merged in the
-   index. No image is deleted from Ghost.
+7. **Duplicates**: flagged by identical original file, and by filename as a hint. No image is
+   deleted from Ghost. Not built: finding a picture that was resized or saved again, which means
+   downloading and decoding every image, and merging duplicates in the index.
 8. **Browse**: the local web app (decision 10), with thumbnails, search and copy buttons.
 
 **Audits**
@@ -204,11 +205,11 @@ Checked on 2027-01-01 against Clean Architecture (Martin) and A Philosophy of So
 | package | holds | may import |
 |---|---|---|
 | `internal/library` | images, their uses, how complete the crawl was; the CMS and index ports | standard library only |
-| `internal/audit` | the audit rules over library types, and the port for asking whether an image loads | `library` |
+| `internal/audit` | the audit rules over library types, and the ports for asking whether an image loads and for comparing files | `library` |
 | `internal/change` | `plan` and `apply`, the kept copy, the conflict check; the write port | `library` |
 | `internal/ghost` | the Ghost adapter: API client, card markup, Lexical, URL layout | `library`, `change` |
 | `internal/index` | the SQLite adapter | `library` |
-| `internal/webcheck` | asks any web server whether an image loads; separate from `ghost` because it follows redirects and must never hold a key | `audit` |
+| `internal/webcheck` | asks any web server whether an image loads, how large it is and what is in it; separate from `ghost` because it follows redirects and must never hold a key | `audit` |
 | `internal/describe` | the model providers, behind a port owned by the feature that calls them | `library`, `audit` |
 | `internal/version` | the version set at build time | nothing |
 | `internal/web`, `internal/cli` | the two ways in; they translate and hold no rules | the use cases, never an adapter |

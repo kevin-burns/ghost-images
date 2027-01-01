@@ -193,6 +193,9 @@ func TestVersion1IsUpgraded(t *testing.T) {
 		if want := []library.Image{{URL: "a"}}; err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, %v", got, err)
 		}
+		if found, err := x.Search(t.Context(), "a"); err != nil || len(found) != 1 {
+			t.Errorf("search: got %+v, %v", found, err)
+		}
 		if err := x.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -255,5 +258,49 @@ func TestOnlyTheOwnerCanReadTheIndex(t *testing.T) {
 	}
 	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("directory: %v, %v", info.Mode(), err)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	x := open(t, filepath.Join(t.TempDir(), "i.db"))
+	boats := library.ImageUse{URL: "https://b/2026/10/harbour-dawn_wide.jpg", Alt: "Fishing boats at the Fährhafen", Caption: "Photo by Ana", Role: library.RoleContent}
+	again := library.ImageUse{URL: boats.URL, Alt: "Nets", Role: library.RoleFeature}
+	spaced := library.ImageUse{URL: "https://b/2026/10/red%20barn.jpg", Role: library.RoleContent}
+	apply(t, x, library.Update{Put: []library.Document{doc("1", boats, spaced), doc("2", again)}})
+	search := func(words string) []string {
+		t.Helper()
+		found, err := x.Search(t.Context(), words)
+		if err != nil {
+			t.Fatalf("%q: %v", words, err)
+		}
+		var out []string
+		for _, i := range found {
+			out = append(out, i.URL)
+		}
+		return out
+	}
+	for words, want := range map[string]string{
+		"boats": boats.URL, "BOAT": boats.URL, "fahrhafen": boats.URL, "ana": boats.URL,
+		"harbour": boats.URL, "harbour-dawn": boats.URL, "wide": boats.URL,
+		"ana nets dawn": boats.URL, // from two uses and the file name
+		"barn":          spaced.URL, "red barn.jpg": spaced.URL,
+		"boats barn": "", "lighthouse": "", "2026": "", "oats": "",
+		// Nothing that is typed is taken as an instruction to SQLite.
+		`"`: "", `boats"`: boats.URL, "boats*": boats.URL, "boats OR barn": "", "alt:boats": "", "NOT": "", "- ( )": "", "": "",
+	} {
+		got := search(words)
+		if want == "" && len(got) != 0 || want != "" && !reflect.DeepEqual(got, []string{want}) {
+			t.Errorf("%q: got %v, want %q", words, got, want)
+		}
+	}
+
+	// Words go when their use goes, and the file name stays.
+	apply(t, x, library.Update{Put: []library.Document{doc("1", spaced)}, Remove: []library.Ref{{Kind: library.KindPost, ID: "2"}}})
+	if got := search("boats"); got != nil {
+		t.Errorf("still found by an old alt text: %v", got)
+	}
+	found, err := x.Search(t.Context(), "harbour")
+	if err != nil || len(found) != 1 || found[0].Uses != 0 {
+		t.Errorf("unused image: got %+v, %v", found, err)
 	}
 }

@@ -2,6 +2,11 @@
 // not depend on any one CMS. Adapters such as internal/ghost translate into these types.
 package library
 
+import (
+	"net/url"
+	"path"
+)
+
 // Role says how an image came to be on a page. Audits need it: only some images have alt text
 // that an author can set.
 type Role string
@@ -35,4 +40,13 @@ type ImageUse struct {
 	// Caption is plain text, without markup.
 	Caption string
 	Role    Role
+}
+
+// FileName returns the name of the file at imageURL as a person would write it.
+func FileName(imageURL string) string {
+	u, err := url.Parse(imageURL)
+	if err != nil {
+		return path.Base(imageURL)
+	}
+	return path.Base(u.Path)
 }
