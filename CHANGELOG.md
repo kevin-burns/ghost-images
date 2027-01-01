@@ -1,0 +1,26 @@
+# Changelog
+
+What changed for people who use `ghost-images`. The notes of each release are its section here.
+
+## [0.1.0]
+
+The first release.
+
+- **Library:** reads the posts and pages of a Ghost site and keeps a local index of every image, where
+  it is used and its alt text. A refresh reads only what has changed.
+- **Search** by file name, alt text and caption.
+- **Audits:** missing and weak alt text, social cards, broken images, images on other servers, and
+  duplicates.
+- **Alt-text suggestions** from a model that you choose: Ollama, on your own computer or in its cloud,
+  or Mistral. You review each text before it is used.
+- **Changing your site:** `plan` shows what would change, `apply` writes the alt texts you accepted, and
+  `undo` takes a write back. Both need `GHOST_IMAGES_WRITE=1` and your answer, and keep a copy of each
+  post first. Nothing else on your site is changed.
+- **Web app:** `serve` gives you the library, the audits and the review in your browser, on your
+  computer only. It cannot change your site.
+
+Known limits:
+
+- Images of tags, authors, the site itself and the theme are not read, so an image that is listed as
+  unused can still be one of those.
+- Tested with Ghost 6.85. Ghost(Pro) has not been tried.

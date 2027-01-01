@@ -1,5 +1,6 @@
 /ghost-images
 /dist/
+/THIRD_PARTY_LICENSES
 /coverage.out
 /coverage.html
 /.notes/
