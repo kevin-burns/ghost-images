@@ -126,6 +126,16 @@ func TestAllUsesInReadingOrder(t *testing.T) {
 	}
 }
 
+func TestDocumentsIncludesThoseWithoutImages(t *testing.T) {
+	x := open(t, filepath.Join(t.TempDir(), "i.db"))
+	with, without := doc("1", use("a", "A", library.RoleFeature), use("b", "", library.RoleContent)), doc("2")
+	apply(t, x, library.Update{Put: []library.Document{without, with}})
+	got, err := x.Documents(t.Context())
+	if want := []library.Document{with, without}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v; want %+v", got, err, want)
+	}
+}
+
 func TestChangedAndRemovedDocuments(t *testing.T) {
 	x := open(t, filepath.Join(t.TempDir(), "i.db"))
 	apply(t, x, library.Update{Put: []library.Document{doc("1", use("a", "", library.RoleContent)), doc("2", use("b", "", library.RoleContent))}})

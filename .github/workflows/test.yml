@@ -23,12 +23,11 @@ env:
 jobs:
   # Docs-only changes (Markdown, docs/, LICENSE) skip the build and test
   # steps; lint and security.yml always run. The test jobs themselves still
-  # run and report success, because branch protection requires
-  # "test (ubuntu-latest)", "test (macos-latest)" and "test (windows-latest)"
-  # by name: skipping a whole job (or the whole workflow with paths-ignore)
-  # leaves those checks waiting forever.
-  # A docs-only run moves every test job onto ubuntu-latest, so it does not
-  # queue for a macOS runner. Anything unknown (new branch, no base) counts
+  # run and report success, so that branch protection can require
+  # "test (ubuntu-latest)" and "test (windows-latest)" by name: skipping a
+  # whole job (or the whole workflow with paths-ignore) would leave those
+  # checks waiting forever.
+  # A docs-only run moves every test job onto ubuntu-latest. Anything unknown (new branch, no base) counts
   # as code and runs everything. No Go test reads a Markdown file; if one
   # starts to, narrow DOCS_ONLY below.
   changes:
@@ -63,7 +62,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # No macOS: on 2027-01-01 GitHub had no capacity and jobs were cancelled
+        # after 15 minutes in the queue. Run "make test-race" on a Mac before a
+        # release. The lint job checks that the code still compiles for macOS.
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Docs-only change, nothing to build
         if: needs.changes.outputs.code != 'true'
@@ -100,6 +102,8 @@ jobs:
           # doesn't fail "module requires go >= 1.26.2" on a fresh runner.
           go-version-file: go.mod
           cache: true
+      - name: Compiles for macOS
+        run: GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go vet ./...
       # v7+ is required for golangci-lint v2.x — the v6 action only
       # parses v1.x version strings. The version below must be one that's
       # been built with a Go toolchain >= the one in go.mod, otherwise

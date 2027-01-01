@@ -192,6 +192,32 @@ func TestAuditAltText(t *testing.T) {
 	}
 }
 
+func TestAuditSocialCards(t *testing.T) {
+	const post = `{"id":"%s","title":"%s","url":"https://blog.example/%s/","status":"published","updated_at":"2026-10-12T08:30:00.000Z","feature_image":"%s","og_image":"%s"}`
+	b := newBlog(t,
+		fmt.Sprintf(post, "1", "Bare", "bare", "", ""),
+		fmt.Sprintf(post, "2", "Fine", "fine", harbour, ""),
+		fmt.Sprintf(post, "3", "Two faces", "two", harbour, desk))
+	b.ok(t, "refresh")
+	out := b.ok(t, "audit", "social-cards")
+	contains(t, out, "Bare", "site-wide", "Two faces", "Facebook card: desk.jpg", "X card:        harbour.jpg", "2 of 3 posts and pages", "1 use their feature image", "From 3 posts")
+	if strings.Contains(out, "Fine") {
+		t.Errorf("a good post is reported:\n%s", out)
+	}
+	var got struct {
+		Checked  int
+		Both     int `json:"feature_image_for_both"`
+		Findings []struct {
+			Problem, Facebook, X string
+			Document             struct{ ID string }
+		}
+	}
+	decode(t, b.ok(t, "audit", "social-cards", "--json"), &got)
+	if got.Checked != 3 || got.Both != 1 || len(got.Findings) != 2 || got.Findings[0].Problem != "no-image" || got.Findings[1].Problem != "cards-differ" || got.Findings[1].X != harbour {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestUnused(t *testing.T) {
 	b := newBlog(t, first, second)
 	b.ok(t, "refresh")

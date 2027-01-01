@@ -40,6 +40,7 @@ Ghost's own Content and Admin APIs.
 | An upload is stored twice: processed under its own name (at most 2000 pixels wide, JPEG at 80%, metadata removed) and untouched with `_o` added | docs.ghost.org/config, "Image optimization"; `images.js` in the Ghost source | verified live 2027-01-01: 93 of 93 images on one site have an `_o` file, and 49 of those have more pixels |
 | Older versions put `_o` before the number: `photo_o-2.jpg`, not `photo-2_o.jpg` | `getOriginalImagePath` in the Ghost source | read 2027-01-01; covered by a unit test |
 | The API never mentions the `_o` file, so the only way to know is to ask for it | Admin API images pages | verified from docs 2027-01-01 |
+| A card uses its own image, then the feature image, then a site-wide one, and never the other card's | `og-image` and `twitter-image` in the Ghost source | read 2027-01-01 |
 | `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
 | A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
 
@@ -97,8 +98,9 @@ safeguards in decision 6 exist and are tested.
    short one is not a problem. With a model configured, a suggested text the user approves.
 10. **Search by content**: with a model configured, a short description of each image, indexed
     so images can be found by what they show.
-11. **Social card coverage**: posts with no feature image, or no og or Twitter image (Ghost falls
-    back to the feature image silently).
+11. **Social card coverage**: posts where a card has no image of the post's own, and posts where
+    only one card was set and the other falls back to a different picture. Falling back to the
+    feature image for both is counted, not reported: it works.
 12. **Broken and external images**: references that fail, and images served from another host.
 13. **Agent mode**: `--json` on every command.
 
@@ -117,6 +119,30 @@ second backend does not mean a rewrite.
 Later: upload that cleans the image first (resize, WebP, strip EXIF/GPS, alt text); oversized
 originals; originals that expose where a photo was taken; licence tracking; several sites in one config; and unused-image detection for
 self-hosted installs (look at ghost-purge-images first).
+
+## Proposal: suggesting alt text (not decided)
+
+For items 9 and 14. Proposed 2027-01-01.
+
+- **A model that sees the image, given the post as context.** The image says what is there; the
+  post says what matters and what things are called. Post text alone is not enough: it produces a
+  summary of the post, which the title already gives, and can claim things the image does not show.
+- **The context** is the post title, the caption, and for an image in the text the nearest heading
+  and the paragraphs around it.
+- **Three outcomes, not one.** The W3C guidance (w3.org/WAI/tutorials/images) treats these apart:
+  a simple picture gets a short description; a chart, diagram or screenshot gets a short
+  description, and a note if the post does not carry its information as text; a decorative image
+  gets an empty alt text.
+- **Decorative is the author's decision**, as the W3C says. The model may propose it. The answer is
+  kept in the local index, must survive a full refresh, and takes the image off the audit's list.
+- **Length**: at most 191 characters for a feature image, which is Ghost's limit.
+- **Nothing is written without approval**: suggestions go to a review list, then `plan` and `apply`.
+- **Privacy**: a local model is the default. Before a cloud provider is used, say that images and
+  post text, drafts included, leave the computer.
+- **Open**: send the processed file, not the original? It is up to 2000 pixels wide and Ghost has
+  removed its metadata. This would be an exception to the rule in item 1.
+- **Open**: which local model is good enough. Judge a few on the same 20 or so images, by hand,
+  with and without the post as context, before choosing a default.
 
 ## How it is verified
 

@@ -17,7 +17,8 @@ below. They only read your site. This list shows what exists today.
 - [x] Commands to build the index, list images and find where one is used
 - [ ] Search and duplicates
 - [x] Audit: missing and weak alt text
-- [ ] Audits: social cards, broken and external images
+- [x] Audit: social cards
+- [ ] Audits: broken and external images
 - [ ] Local web app
 - [ ] Changes to a site: fill alt text, replace an image
 
@@ -57,6 +58,7 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `images` | lists the images and how often each is used; `--unused` lists those in no post or page |
 | `where-used <image>` | lists the posts and pages that use an image |
 | `audit alt-text` | lists images with missing or weak alt text, grouped by post |
+| `audit social-cards` | lists posts that have no image of their own when shared, or two that do not match |
 
 Add `--json` to any of them for scripts. The exit code is 0 for success, 1 if the command failed
 and 2 if the command line was wrong.
@@ -134,6 +136,19 @@ words that say nothing is English only.
 An empty alt text is right for an image that is only decoration. Ghost has no way to mark one, so
 the audit lists those too. Finding problems is not a failure: the exit code is still 0, and
 scripts can count `findings` in the `--json` output.
+
+## The social card audit
+
+When someone shares a post, Ghost offers one image for Facebook and most other apps, and one for
+X. Each uses the image you set for it, then the feature image, then a site-wide image. It never
+uses the other card's image. `audit social-cards` reports two cases:
+
+- **No image of its own:** the post is shared with the site-wide image, the same as every other
+  such post, or with none.
+- **The cards differ and only one was set:** the other fell back to a feature image that is a
+  different picture. If you set both, the audit takes the difference to be on purpose.
+
+Posts that use their feature image for both cards are counted but not reported, because that works.
 
 ## The local index
 
