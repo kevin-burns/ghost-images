@@ -27,6 +27,7 @@ type Index interface {
 	WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error)
 	AllUses(context.Context) ([]library.Placement, error)
 	Search(ctx context.Context, words string) ([]library.Image, error)
+	SetDecorative(ctx context.Context, imageURL string, on bool) error
 	Documents(context.Context) ([]library.Document, error)
 	Close() error
 }
@@ -60,6 +61,8 @@ Usage:
   ghost-images images [--unused] [--json]      list the images and how often each is used
   ghost-images where-used <image> [--json]     list the posts and pages that use an image
   ghost-images search <words> [--json]         find images by file name, alt text and caption
+  ghost-images decorative [--undo] <image>...  mark images that need no alt text
+  ghost-images decorative [--json]             list the images marked as decorative
   ghost-images audit alt-text [--json]         list images with missing or weak alt text
   ghost-images audit social-cards [--json]     list posts whose shared link lacks its own image
   ghost-images audit broken-images [--json]    ask for every image and list those that do not load
@@ -106,6 +109,8 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 		return a.whereUsed(ctx, rest)
 	case "search":
 		return a.search(ctx, rest)
+	case "decorative":
+		return a.decorative(ctx, rest)
 	case "audit":
 		return a.audit(ctx, rest)
 	case "version", "--version":
@@ -283,15 +288,9 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		wanted := a.Upload(got[0])
-		var found []library.Image
-		for _, i := range all {
-			if wanted == i.URL || wanted == i.Original || wanted == path.Base(i.URL) || wanted == path.Base(i.Original) {
-				found = append(found, i)
-			}
-		}
-		if len(found) == 0 {
-			return fmt.Errorf("no image %q in the index. %s", got[0], strings.TrimSpace(describe(cov)))
+		found, err := a.find(all, got[0], cov)
+		if err != nil {
+			return err
 		}
 
 		uses := []useJSON{}
@@ -314,11 +313,97 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 	})
 }
 
+// find returns every image that wanted can mean, and an error if there is none.
+func (a App) find(all []library.Image, wanted string, cov library.Coverage) ([]library.Image, error) {
+	upload := a.Upload(wanted)
+	var found []library.Image
+	for _, i := range all {
+		if upload == i.URL || upload == i.Original || upload == path.Base(i.URL) || upload == path.Base(i.Original) {
+			found = append(found, i)
+		}
+	}
+	if len(found) == 0 {
+		return nil, fmt.Errorf("no image %q in the index. %s", wanted, strings.TrimSpace(describe(cov)))
+	}
+	return found, nil
+}
+
+func (a App) decorative(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("decorative", flag.ContinueOnError)
+	undo := flags.Bool("undo", false, "")
+	asJSON := flags.Bool("json", false, "")
+	got, done, err := a.parseAny(flags, args)
+	if done || err != nil {
+		return err
+	}
+	if *undo && len(got) == 0 {
+		return mistake{errors.New("decorative --undo needs an image")}
+	}
+	return a.ask(ctx, func(idx Index, cov library.Coverage) error {
+		all, err := idx.Images(ctx)
+		if err != nil {
+			return err
+		}
+		// Find every image before marking any, so that a wrong name changes nothing.
+		var chosen []library.Image
+		for _, wanted := range got {
+			found, err := a.find(all, wanted, cov)
+			if err != nil {
+				return err
+			}
+			if len(found) > 1 {
+				var addresses []string
+				for _, i := range found {
+					addresses = append(addresses, i.URL)
+				}
+				return fmt.Errorf("%q fits %d images, so give the address: %s", wanted, len(found), strings.Join(addresses, ", "))
+			}
+			chosen = append(chosen, found[0])
+		}
+		var b strings.Builder
+		for _, i := range chosen {
+			if err := idx.SetDecorative(ctx, i.URL, !*undo); err != nil {
+				return err
+			}
+			state := "is marked as decorative"
+			if *undo {
+				state = "is no longer marked as decorative"
+			}
+			fmt.Fprintf(&b, "%s %s\n", clean(i.URL), state)
+		}
+		if len(chosen) > 0 && !*asJSON {
+			return a.print(b.String())
+		}
+		if all, err = idx.Images(ctx); err != nil {
+			return err
+		}
+		marked := []imageJSON{}
+		for _, i := range all {
+			if i.Decorative {
+				marked = append(marked, toImageJSON(i))
+				fmt.Fprintf(&b, "%5d  %s\n", i.Uses, clean(i.URL))
+			}
+		}
+		if *asJSON {
+			return a.json(struct {
+				Images []imageJSON `json:"images"`
+			}{marked})
+		}
+		if len(marked) == 0 {
+			return a.print("No image is marked as decorative.\n")
+		}
+		return a.print(b.String())
+	})
+}
+
 // writeUses prints an image and every place that uses it.
 func writeUses(b *strings.Builder, i library.Image, places []library.Placement) {
 	fmt.Fprintf(b, "%s\n", clean(i.URL))
 	if i.Original != "" && i.Original != i.URL {
 		fmt.Fprintf(b, "original: %s\n", clean(i.Original))
+	}
+	if i.Decorative {
+		b.WriteString("marked as decorative\n")
 	}
 	w := tabwriter.NewWriter(b, 0, 0, 2, ' ', 0)
 	for _, p := range places {
@@ -399,20 +484,29 @@ func (a App) auditAltText(ctx context.Context, idx Index, cov library.Coverage, 
 	if err != nil {
 		return err
 	}
-	report := audit.AltText(uses)
+	images, err := idx.Images(ctx)
+	if err != nil {
+		return err
+	}
+	report := audit.AltText(uses, images)
 	if asJSON {
 		findings := []findingJSON{}
 		for _, f := range report.Findings {
 			findings = append(findings, findingJSON{string(f.Problem), toUseJSON(f.Placement)})
 		}
 		return a.json(struct {
-			Coverage coverageJSON  `json:"coverage"`
-			Checked  int           `json:"checked"`
-			Findings []findingJSON `json:"findings"`
-		}{toJSON(cov), report.Checked, findings})
+			Coverage   coverageJSON  `json:"coverage"`
+			Checked    int           `json:"checked"`
+			Decorative int           `json:"decorative"`
+			Findings   []findingJSON `json:"findings"`
+		}{toJSON(cov), report.Checked, report.Decorative, findings})
+	}
+	decorative := ""
+	if report.Decorative > 0 {
+		decorative = places(report.Decorative) + " left out, because the image is marked as decorative.\n"
 	}
 	if len(report.Findings) == 0 {
-		return a.print(fmt.Sprintf("No problems found in %s.\n%s", places(report.Checked), describe(cov)))
+		return a.print(fmt.Sprintf("No problems found in %s.\n%s%s", places(report.Checked), decorative, describe(cov)))
 	}
 	var b strings.Builder
 	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
@@ -430,7 +524,7 @@ func (a App) auditAltText(ctx context.Context, idx Index, cov library.Coverage, 
 		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\n", problemText(f), roleName(u.Role), clean(path.Base(u.URL)))
 	}
 	_ = w.Flush()
-	fmt.Fprintf(&b, "\n%d of %s need attention. %s", len(report.Findings), places(report.Checked), describe(cov))
+	fmt.Fprintf(&b, "\n%d of %s need attention. %s%s", len(report.Findings), places(report.Checked), decorative, describe(cov))
 	return a.print(b.String())
 }
 
@@ -696,12 +790,13 @@ func toJSON(c library.Coverage) coverageJSON {
 type imageJSON struct {
 	URL string `json:"url"`
 	// Original is null if it is not known, and equal to url if there is no other file.
-	Original *string `json:"original"`
-	Uses     int     `json:"uses"`
+	Original   *string `json:"original"`
+	Uses       int     `json:"uses"`
+	Decorative bool    `json:"decorative"`
 }
 
 func toImageJSON(i library.Image) imageJSON {
-	j := imageJSON{URL: i.URL, Uses: i.Uses}
+	j := imageJSON{URL: i.URL, Uses: i.Uses, Decorative: i.Decorative}
 	if i.Original != "" {
 		j.Original = &i.Original
 	}

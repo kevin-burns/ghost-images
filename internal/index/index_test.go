@@ -304,3 +304,52 @@ func TestSearch(t *testing.T) {
 		t.Errorf("unused image: got %+v, %v", found, err)
 	}
 }
+
+func TestDecorativeMarksSurviveARefresh(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "i.db")
+	x := open(t, path)
+	apply(t, x, library.Update{Put: []library.Document{doc("1", use("a", "", library.RoleContent), use("b", "", library.RoleContent))}})
+	marked := func() (out []string) {
+		t.Helper()
+		images, err := x.Images(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range images {
+			if i.Decorative {
+				out = append(out, i.URL)
+			}
+		}
+		return out
+	}
+	set := func(url string, on bool) {
+		t.Helper()
+		if err := x.SetDecorative(t.Context(), url, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("a", true)
+	set("a", true) // again is fine
+	set("b", true)
+	set("b", false)
+	set("b", false)
+	if got := marked(); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Fatalf("got %v", got)
+	}
+	// The image leaves the post and comes back, in another run of the program.
+	apply(t, x, library.Update{Remove: []library.Ref{{Kind: library.KindPost, ID: "1"}}})
+	if err := x.Close(); err != nil {
+		t.Fatal(err)
+	}
+	x = open(t, path)
+	apply(t, x, library.Update{Put: []library.Document{doc("1", use("a", "", library.RoleContent))}})
+	if got := marked(); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Errorf("after a refresh: got %v", got)
+	}
+	if found, err := x.Search(t.Context(), "a"); err != nil || len(found) != 1 || !found[0].Decorative {
+		t.Errorf("search: got %+v, %v", found, err)
+	}
+	if err := x.SetDecorative(t.Context(), "unknown", true); err == nil {
+		t.Error("marked an image that is not in the index")
+	}
+}

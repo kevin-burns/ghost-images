@@ -45,7 +45,7 @@ func TestAltText(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := library.Placement{Use: library.ImageUse{URL: url + tt.file, Alt: tt.alt, Caption: tt.caption, Role: library.RoleContent}}
-			r := AltText([]library.Placement{p})
+			r := AltText([]library.Placement{p}, nil)
 			if r.Checked != 1 {
 				t.Errorf("checked %d", r.Checked)
 			}
@@ -65,8 +65,21 @@ func TestAltTextLeavesOutWhatAnAuthorCannotSet(t *testing.T) {
 	for _, role := range []library.Role{library.RoleCard, library.RoleLinkPreview, library.RoleOpenGraph, library.RoleTwitter, library.RoleFeature} {
 		all = append(all, library.Placement{Use: library.ImageUse{URL: "a.jpg", Role: role}})
 	}
-	r := AltText(all)
+	r := AltText(all, nil)
 	if r.Checked != 1 || len(r.Findings) != 1 || r.Findings[0].Placement.Use.Role != library.RoleFeature {
 		t.Errorf("got %+v, want only the feature image", r)
+	}
+}
+
+// Decoration needs no description. It must still not carry a text that a screen reader reads.
+func TestAltTextOfDecoration(t *testing.T) {
+	r := AltText([]library.Placement{
+		at("1", "https://b/line.png", library.RoleContent),
+		at("2", "https://b/line.png", library.RoleFeature),
+		at("2", "https://b/other.png", library.RoleContent),
+		{Use: library.ImageUse{URL: "https://b/line.png", Alt: "line.png", Role: library.RoleContent}},
+	}, []library.Image{{URL: "https://b/line.png", Decorative: true}, {URL: "https://b/other.png"}})
+	if r.Checked != 4 || r.Decorative != 2 || len(r.Findings) != 2 || r.Findings[0].Placement.Use.URL != "https://b/other.png" || r.Findings[1].Problem != FileName {
+		t.Errorf("got %+v", r)
 	}
 }
