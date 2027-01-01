@@ -24,6 +24,7 @@ import (
 	"github.com/kevin-burns/ghost-images/internal/index"
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/ghost-images/internal/version"
 	"github.com/kevin-burns/ghost-images/internal/web"
 	"github.com/kevin-burns/ghost-images/internal/webcheck"
 )
@@ -141,6 +142,7 @@ func webConfig(app cli.App, getenv func(string) string) web.Config {
 		Checker:   app.Checker,
 		Files:     app.Files,
 		Storage:   app.Storage,
+		Build:     version.Current(),
 		Thumbnail: ghost.Thumbnail,
 		Redact:    redactor(getenv("GHOST_IMAGES_KEY"), getenv("MISTRAL_API_KEY")),
 		Now:       app.Now,

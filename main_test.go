@@ -547,5 +547,5 @@ func TestHelpAndVersion(t *testing.T) {
 		contains(t, b.ok(t, arg), "Usage", "refresh", "images", "where-used", "GHOST_IMAGES_URL", "GHOST_IMAGES_KEY")
 	}
 	contains(t, b.ok(t, "images", "--help"), "--unused")
-	contains(t, b.ok(t, "version"), "dev")
+	contains(t, b.ok(t, "version"), "dev", "source: https://github.com/kevin-burns/ghost-images")
 }

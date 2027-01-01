@@ -169,7 +169,7 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 	case "serve":
 		return a.serve(ctx, rest)
 	case "version", "--version":
-		return a.print(version.Current() + "\n")
+		return a.print(version.Current().String())
 	case "help", "--help", "-h":
 		return a.print(usage)
 	default:

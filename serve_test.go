@@ -438,7 +438,7 @@ func TestServeLibrary(t *testing.T) {
 	b.ok(t, "decorative", "deco.png")
 	a := start(t, b)
 
-	body := a.page("/", "68 images in 1 post", "Last refreshed", "Needs attention (2)", `loading="lazy"`, `referrerpolicy="no-referrer"`,
+	body := a.page("/", "ghost-images dev", `href="https://github.com/kevin-burns/ghost-images"`, "68 images in 1 post", "Last refreshed", "Needs attention (2)", `loading="lazy"`, `referrerpolicy="no-referrer"`,
 		"/content/images/size/w600/2026/10/p000.png", `alt="A good long description 0"`, "page=2")
 	if n := strings.Count(body, `<img `); n != 60 {
 		t.Errorf("%d pictures on the first page", n)

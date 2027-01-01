@@ -31,5 +31,6 @@
 {{if .Reload}}<noscript><p class="note">This page updates every 30 seconds. <a href="{{at .Work.Path}}">Update</a> now.</p></noscript>{{end}}
 {{block "main" .}}{{end}}
 </main>
+<footer class="app">{{with .Build}}ghost-images {{.Version}}{{with .Commit}}, commit {{.}}{{end}}. <a href="{{.Source}}" rel="noreferrer">Source code</a>{{end}}</footer>
 </body>
 </html>

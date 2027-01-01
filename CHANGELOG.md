@@ -2,6 +2,11 @@
 
 What changed for people who use `ghost-images`. The notes of each release are its section here.
 
+## [Unreleased]
+
+- `version` and the foot of each page in the web app say which commit a build was made from and where
+  its source code is.
+
 ## [0.1.0]
 
 The first release.

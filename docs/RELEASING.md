@@ -33,7 +33,8 @@ How to make the certificate and the key is in `packaging/macos-signing.md` of
 
 4. Look at the draft on GitHub: it has its notes and six archives. Download the archive for your Mac and check that
    `spctl -a -vv -t install ghost-images` says `source=Notarized Developer ID` and that
-   `./ghost-images version` prints X.Y.Z.
+   `./ghost-images version` prints X.Y.Z
+   and the commit of the tag.
 5. Publish the draft.
 6. Update the tap, `kevin-burns/homebrew-tap`, with a pull request. Start from
    `dist/homebrew/Casks/ghost-images.rb` of step 2. Set the version, write `v#{version}` for the tag in
