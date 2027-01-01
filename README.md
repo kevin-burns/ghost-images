@@ -13,7 +13,9 @@ what exists in the code today.
 
 - [x] Find the images in a post, from its HTML or from the editor's own format (Lexical)
 - [x] Read all posts and pages from a site, including feature images and social card images
-- [ ] Local index: search, where used, duplicates
+- [x] Local index: every image, where it is used, and refreshes that fetch only what changed
+- [ ] Commands to build the index and ask it questions
+- [ ] Search and duplicates
 - [ ] Audits: alt text, social cards, broken and external images
 - [ ] Local web app
 - [ ] Changes to a site: fill alt text, replace an image
@@ -58,6 +60,23 @@ How keys are handled:
 
 If the number of posts read does not match the number Ghost reports, the read fails instead of
 giving you a list with gaps.
+
+## The local index
+
+What was read is kept in one SQLite file on your computer. Nothing is sent to any other service.
+The file holds the titles of your drafts, so on macOS and Linux it is created readable only by you.
+
+A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
+changed, and removes the ones that are gone. If anything fails on the way, the index stays as it
+was. Switching between a Content API key and an Admin API key reads everything again, because
+the two see different things.
+
+Two limits come from Ghost:
+
+- **Unused images** are the ones the index has seen in a post before and no longer finds in any.
+  Ghost does not list uploads, so an image that was already unused before the first refresh
+  cannot be found.
+- A draft with no text can change without its time changing. A full refresh picks that up.
 
 ## Changes to your site
 

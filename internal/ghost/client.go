@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,8 @@ import (
 
 const (
 	requestTimeout = 30 * time.Second
-	pageSize       = 50
+	pageSize       = 50  // documents with their html
+	listSize       = 100 // ids and times; Ghost 6 sends no more than this
 	maxResponse    = 64 << 20
 )
 
@@ -61,26 +63,56 @@ func isLoopback(host string) bool {
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
+var _ library.Source = (*Client)(nil)
+
 // SeesEverything reports whether a complete read includes all content. With a Content API key
 // it does not: Ghost leaves out drafts, and removes blocks hidden from the public without a
 // sign of it in the answer. An image must then never be called unused.
 func (c *Client) SeesEverything() bool { return c.key.isAdmin() }
 
-// Documents reads every post, then every page. It stops at the first error, and a read that
-// ended with an error is not complete.
-func (c *Client) Documents(ctx context.Context) iter.Seq2[library.Document, error] {
+// Site returns the address the client was given.
+func (c *Client) Site() string { return c.base }
+
+// resources are the two kinds of content that hold images. Ghost serves them separately.
+var resources = []struct {
+	name string
+	kind library.Kind
+}{{"posts", library.KindPost}, {"pages", library.KindPage}}
+
+// List implements library.Source. It asks only for ids and times, so it is cheap.
+func (c *Client) List(ctx context.Context) ([]library.Stamp, error) {
+	var out []library.Stamp
+	for _, r := range resources {
+		for it, err := range c.browse(ctx, r.name, url.Values{"fields": {"id,updated_at"}, "limit": {strconv.Itoa(listSize)}}) {
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, library.Stamp{Ref: library.Ref{Kind: r.kind, ID: it.ID}, UpdatedAt: it.UpdatedAt})
+		}
+	}
+	return out, nil
+}
+
+// Documents implements library.Source. A document deleted since it was listed is left out.
+func (c *Client) Documents(ctx context.Context, refs []library.Ref) iter.Seq2[library.Document, error] {
 	return func(yield func(library.Document, error) bool) {
-		for _, r := range []struct {
-			name string
-			kind library.Kind
-		}{{"posts", library.KindPost}, {"pages", library.KindPage}} {
-			for item, err := range c.browse(ctx, r.name) {
-				if err != nil {
-					yield(library.Document{}, err)
-					return
+		for _, r := range resources {
+			var ids []string
+			for _, ref := range refs {
+				if ref.Kind == r.kind {
+					ids = append(ids, ref.ID)
 				}
-				if !yield(item.document(r.kind), nil) {
-					return
+			}
+			for batch := range slices.Chunk(ids, pageSize) {
+				q := url.Values{"formats": {"html"}, "limit": {strconv.Itoa(pageSize)}, "filter": {"id:[" + strings.Join(batch, ",") + "]"}}
+				for it, err := range c.browse(ctx, r.name, q) {
+					if err != nil {
+						yield(library.Document{}, err)
+						return
+					}
+					if !yield(it.document(r.kind), nil) {
+						return
+					}
 				}
 			}
 		}
@@ -123,20 +155,21 @@ func (it item) document(kind library.Kind) library.Document {
 	if err := found.addHTML(it.HTML); err != nil {
 		d.Unread = err.Error()
 	}
+	found.resolve(it.URL)
 	d.Images = found
 	return d
 }
 
-// browse reads all pages of a resource. Sorting by id keeps the pages stable while it reads,
+// browse reads all pages of a query on a resource. Sorting by id keeps the pages stable while it reads,
 // and the final count shows whether something was added or removed meanwhile.
-func (c *Client) browse(ctx context.Context, resource string) iter.Seq2[item, error] {
+func (c *Client) browse(ctx context.Context, resource string, q url.Values) iter.Seq2[item, error] {
 	return func(yield func(item, error) bool) {
 		fail := func(err error) { yield(item{}, fmt.Errorf("read %s: %w", resource, err)) }
+		q.Set("order", "id asc")
 		seen := 0
 		for page := 1; ; page++ {
-			body, err := c.get(ctx, resource, url.Values{
-				"formats": {"html"}, "order": {"id asc"}, "limit": {strconv.Itoa(pageSize)}, "page": {strconv.Itoa(page)},
-			})
+			q.Set("page", strconv.Itoa(page))
+			body, err := c.get(ctx, resource, q)
 			if err != nil {
 				fail(err)
 				return

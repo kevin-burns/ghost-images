@@ -1,0 +1,298 @@
+// Package index keeps the library in a SQLite file.
+package index
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/kevin-burns/ghost-images/internal/library"
+	_ "modernc.org/sqlite" // the "sqlite" driver, without cgo
+)
+
+// version is stored in the file. Raise it with every change to the schema.
+const version = 1
+
+// Uses are deleted with their document. Images are not deleted with their last use: the file
+// is still on the site, and that is how an unused image is found.
+const schema = `
+CREATE TABLE refresh (
+	only_row        INTEGER PRIMARY KEY CHECK (only_row = 1),
+	site            TEXT NOT NULL,
+	sees_everything INTEGER NOT NULL,
+	at              TEXT NOT NULL
+) STRICT;
+CREATE TABLE documents (
+	kind       TEXT NOT NULL CHECK (kind IN ('post', 'page')),
+	id         TEXT NOT NULL,
+	title      TEXT NOT NULL,
+	url        TEXT NOT NULL,
+	status     TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	unread     TEXT NOT NULL,
+	PRIMARY KEY (kind, id)
+) STRICT;
+CREATE TABLE images (
+	id  INTEGER PRIMARY KEY,
+	url TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TABLE uses (
+	kind     TEXT NOT NULL,
+	document TEXT NOT NULL,
+	position INTEGER NOT NULL,
+	image    INTEGER NOT NULL REFERENCES images (id),
+	role     TEXT NOT NULL,
+	alt      TEXT NOT NULL,
+	caption  TEXT NOT NULL,
+	PRIMARY KEY (kind, document, position),
+	FOREIGN KEY (kind, document) REFERENCES documents (kind, id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX uses_by_image ON uses (image);
+`
+
+// Index is an open index file.
+type Index struct{ db *sql.DB }
+
+var _ library.Index = (*Index)(nil)
+
+// Open opens the index at path, and creates it and its directory if needed. Only the owner
+// can read what it creates, because an index holds the titles of drafts.
+func Open(ctx context.Context, path string) (*Index, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("index path: %w", err)
+	}
+	if err := create(path); err != nil {
+		return nil, fmt.Errorf("create index: %w", err)
+	}
+	slashed := filepath.ToSlash(path)
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed // C:/x becomes /C:/x in a file address
+	}
+	u := url.URL{Scheme: "file", Path: slashed, RawQuery: url.Values{
+		"_pragma": {"busy_timeout(5000)", "foreign_keys(1)"},
+		"_txlock": {"immediate"},
+	}.Encode()}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, fmt.Errorf("open index: %w", err)
+	}
+	x := &Index{db}
+	if err := x.prepare(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("open index %s: %w", path, err), db.Close())
+	}
+	return x, nil
+}
+
+// create makes an empty file with private permissions; SQLite would use the default ones.
+func create(path string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	f, err := root.OpenFile(filepath.Base(path), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return errors.Join(err, root.Close())
+	}
+	return errors.Join(f.Close(), root.Close())
+}
+
+// Close closes the file.
+func (x *Index) Close() error { return x.db.Close() }
+
+// prepare creates the schema in an empty file and refuses a file it does not know.
+func (x *Index) prepare(ctx context.Context) error {
+	return x.inTx(ctx, func(tx *sql.Tx) error {
+		var found, tables int
+		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&found); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema`).Scan(&tables); err != nil {
+			return err
+		}
+		switch {
+		case found == version:
+			return nil
+		case found > version:
+			return errors.New("it was made by a newer ghost-images")
+		case found != 0 || tables != 0:
+			return errors.New("it is not a ghost-images index")
+		}
+		_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d;", version))
+		return err
+	})
+}
+
+func (x *Index) inTx(ctx context.Context, do func(*sql.Tx) error) error {
+	tx, err := x.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := do(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	return tx.Commit()
+}
+
+// each runs a query and calls scan for every row.
+func (x *Index) each(ctx context.Context, scan func(*sql.Rows) error, query string, args ...any) (err error) {
+	rows, err := x.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		if err := scan(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// State implements library.Index.
+func (x *Index) State(ctx context.Context) (library.State, error) {
+	var s library.State
+	var at string
+	err := x.db.QueryRowContext(ctx, `SELECT site, sees_everything, at FROM refresh`).Scan(&s.Site, &s.SeesEverything, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return library.State{}, nil
+	}
+	if err != nil {
+		return library.State{}, fmt.Errorf("read index: %w", err)
+	}
+	if s.RefreshedAt, err = time.Parse(time.RFC3339Nano, at); err != nil {
+		return library.State{}, fmt.Errorf("read index: %w", err)
+	}
+	s.Documents = map[library.Ref]time.Time{}
+	err = x.each(ctx, func(r *sql.Rows) error {
+		var ref library.Ref
+		if err := r.Scan(&ref.Kind, &ref.ID, &at); err != nil {
+			return err
+		}
+		t, err := time.Parse(time.RFC3339Nano, at)
+		s.Documents[ref] = t
+		return err
+	}, `SELECT kind, id, updated_at FROM documents`)
+	if err != nil {
+		return library.State{}, fmt.Errorf("read index: %w", err)
+	}
+	return s, nil
+}
+
+// Apply implements library.Index.
+func (x *Index) Apply(ctx context.Context, u library.Update) error {
+	err := x.inTx(ctx, func(tx *sql.Tx) error {
+		for _, ref := range u.Remove {
+			if err := remove(ctx, tx, ref); err != nil {
+				return err
+			}
+		}
+		for _, d := range u.Put {
+			if err := put(ctx, tx, d); err != nil {
+				return fmt.Errorf("%s %s: %w", d.Kind, d.ID, err)
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO refresh VALUES (1, ?, ?, ?)`, u.Site, u.SeesEverything, stamp(u.At))
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("update index: %w", err)
+	}
+	return nil
+}
+
+func remove(ctx context.Context, tx *sql.Tx, ref library.Ref) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM documents WHERE kind = ? AND id = ?`, ref.Kind, ref.ID)
+	return err
+}
+
+func put(ctx context.Context, tx *sql.Tx, d library.Document) error {
+	// Its old uses go with it.
+	if err := remove(ctx, tx, d.Ref()); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO documents (kind, id, title, url, status, updated_at, unread) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		d.Kind, d.ID, d.Title, d.URL, d.Status, stamp(d.UpdatedAt), d.Unread); err != nil {
+		return err
+	}
+	for i, use := range d.Images {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO images (url) VALUES (?) ON CONFLICT DO NOTHING`, use.URL); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO uses (kind, document, position, image, role, alt, caption)
+			VALUES (?, ?, ?, (SELECT id FROM images WHERE url = ?), ?, ?, ?)`,
+			d.Kind, d.ID, i, use.URL, use.Role, use.Alt, use.Caption); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Coverage says how much of the site the index knows. Show it next to any count of uses.
+func (x *Index) Coverage(ctx context.Context) (library.Coverage, error) {
+	var c library.Coverage
+	var at string
+	err := x.db.QueryRowContext(ctx, `SELECT at, sees_everything,
+		(SELECT count(*) FROM documents), (SELECT count(*) FROM documents WHERE unread <> '') FROM refresh`).
+		Scan(&at, &c.SeesEverything, &c.Documents, &c.Unread)
+	if errors.Is(err, sql.ErrNoRows) {
+		return library.Coverage{}, nil
+	}
+	if err == nil {
+		c.RefreshedAt, err = time.Parse(time.RFC3339Nano, at)
+	}
+	if err != nil {
+		return library.Coverage{}, fmt.Errorf("read coverage: %w", err)
+	}
+	return c, nil
+}
+
+// Images lists every known image by address, with the ones no longer used at 0.
+func (x *Index) Images(ctx context.Context) ([]library.Image, error) {
+	var out []library.Image
+	err := x.each(ctx, func(r *sql.Rows) error {
+		var i library.Image
+		err := r.Scan(&i.URL, &i.Uses)
+		out = append(out, i)
+		return err
+	}, `SELECT i.url, count(u.image) FROM images i LEFT JOIN uses u ON u.image = i.id GROUP BY i.id ORDER BY i.url`)
+	if err != nil {
+		return nil, fmt.Errorf("list images: %w", err)
+	}
+	return out, nil
+}
+
+// WhereUsed lists every use of the image at imageURL.
+func (x *Index) WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error) {
+	var out []library.Placement
+	err := x.each(ctx, func(r *sql.Rows) error {
+		var p library.Placement
+		var at string
+		d, u := &p.Document, &p.Use
+		if err := r.Scan(&d.Kind, &d.ID, &d.Title, &d.URL, &d.Status, &at, &d.Unread, &u.URL, &u.Role, &u.Alt, &u.Caption); err != nil {
+			return err
+		}
+		var err error
+		d.UpdatedAt, err = time.Parse(time.RFC3339Nano, at)
+		out = append(out, p)
+		return err
+	}, `SELECT d.kind, d.id, d.title, d.url, d.status, d.updated_at, d.unread, i.url, u.role, u.alt, u.caption
+		FROM images i JOIN uses u ON u.image = i.id JOIN documents d ON d.kind = u.kind AND d.id = u.document
+		WHERE i.url = ? ORDER BY d.title, d.kind, d.id, u.position`, imageURL)
+	if err != nil {
+		return nil, fmt.Errorf("find uses: %w", err)
+	}
+	return out, nil
+}

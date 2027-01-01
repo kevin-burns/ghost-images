@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -42,6 +43,20 @@ func (us *uses) add(src, alt, caption string, role library.Role) {
 		u.Alt, u.Caption = strings.TrimSpace(alt), caption
 	}
 	*us = append(*us, u)
+}
+
+// resolve makes relative addresses absolute, so that /content/images/a.jpg in an HTML card is
+// the same image as its full address elsewhere.
+func (us uses) resolve(page string) {
+	base, err := url.Parse(page)
+	if err != nil || !base.IsAbs() {
+		return
+	}
+	for i := range us {
+		if u, err := url.Parse(us[i].URL); err == nil && !u.IsAbs() {
+			us[i].URL = base.ResolveReference(u).String()
+		}
+	}
 }
 
 // cardRoles lists the cards whose images are not the author's to describe: Ghost writes a
