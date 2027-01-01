@@ -16,12 +16,12 @@ import (
 	_ "modernc.org/sqlite" // the "sqlite" driver, without cgo
 )
 
-// version is stored in the file. Raise it with every change to the schema.
-const version = 1
-
+// migrations bring a file from each version to the next. The version is their number, and it is
+// stored in the file. Only ever add to the end: released versions have run the earlier ones.
+//
 // Uses are deleted with their document. Images are not deleted with their last use: the file
 // is still on the site, and that is how an unused image is found.
-const schema = `
+var migrations = []string{`
 CREATE TABLE refresh (
 	only_row        INTEGER PRIMARY KEY CHECK (only_row = 1),
 	site            TEXT NOT NULL,
@@ -54,7 +54,10 @@ CREATE TABLE uses (
 	FOREIGN KEY (kind, document) REFERENCES documents (kind, id) ON DELETE CASCADE
 ) STRICT;
 CREATE INDEX uses_by_image ON uses (image);
-`
+`, `
+-- Empty until it is known. Equal to url if the site keeps no other file.
+ALTER TABLE images ADD COLUMN original TEXT NOT NULL DEFAULT '';
+`}
 
 // Index is an open index file.
 type Index struct{ db *sql.DB }
@@ -110,7 +113,7 @@ func create(path string) error {
 // Close closes the file.
 func (x *Index) Close() error { return x.db.Close() }
 
-// prepare creates the schema in an empty file and refuses a file it does not know.
+// prepare creates or upgrades the schema and refuses a file it does not know.
 func (x *Index) prepare(ctx context.Context) error {
 	return x.inTx(ctx, func(tx *sql.Tx) error {
 		var found, tables int
@@ -121,14 +124,19 @@ func (x *Index) prepare(ctx context.Context) error {
 			return err
 		}
 		switch {
-		case found == version:
+		case found == len(migrations):
 			return nil
-		case found > version:
+		case found > len(migrations):
 			return errors.New("it was made by a newer ghost-images")
-		case found != 0 || tables != 0:
+		case found < 0 || (found == 0 && tables != 0):
 			return errors.New("it is not a ghost-images index")
 		}
-		_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d;", version))
+		for _, m := range migrations[found:] {
+			if _, err := tx.ExecContext(ctx, m); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migrations)))
 		return err
 	})
 }
@@ -213,6 +221,22 @@ func (x *Index) Apply(ctx context.Context, u library.Update) error {
 	return nil
 }
 
+// SetOriginals implements library.Index.
+func (x *Index) SetOriginals(ctx context.Context, originals map[string]string) error {
+	err := x.inTx(ctx, func(tx *sql.Tx) error {
+		for imageURL, original := range originals {
+			if _, err := tx.ExecContext(ctx, `UPDATE images SET original = ? WHERE url = ?`, original, imageURL); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("record original images: %w", err)
+	}
+	return nil
+}
+
 func remove(ctx context.Context, tx *sql.Tx, ref library.Ref) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM documents WHERE kind = ? AND id = ?`, ref.Kind, ref.ID)
 	return err
@@ -264,10 +288,10 @@ func (x *Index) Images(ctx context.Context) ([]library.Image, error) {
 	var out []library.Image
 	err := x.each(ctx, func(r *sql.Rows) error {
 		var i library.Image
-		err := r.Scan(&i.URL, &i.Uses)
+		err := r.Scan(&i.URL, &i.Original, &i.Uses)
 		out = append(out, i)
 		return err
-	}, `SELECT i.url, count(u.image) FROM images i LEFT JOIN uses u ON u.image = i.id GROUP BY i.id ORDER BY i.url`)
+	}, `SELECT i.url, i.original, count(u.image) FROM images i LEFT JOIN uses u ON u.image = i.id GROUP BY i.id ORDER BY i.url`)
 	if err != nil {
 		return nil, fmt.Errorf("list images: %w", err)
 	}

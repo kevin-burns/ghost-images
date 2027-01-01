@@ -21,8 +21,8 @@ import (
 // /content/images/size/w600h400/format/webp/2026/10/a.jpg.
 var sizedPath = regexp.MustCompile(`(/content/images/)size/w\d+(?:h\d+)?/(?:format/\w+/)?`)
 
-// OriginalURL maps the URL of a resized copy to the URL of the upload it was made from.
-func OriginalURL(u string) string {
+// UploadURL maps the URL of a resized copy to the URL of the upload it was made from.
+func UploadURL(u string) string {
 	loc := sizedPath.FindStringSubmatchIndex(u)
 	if loc == nil {
 		return u
@@ -38,7 +38,7 @@ func (us *uses) add(src, alt, caption string, role library.Role) {
 	if src == "" || strings.HasPrefix(src, "data:") {
 		return
 	}
-	u := library.ImageUse{URL: OriginalURL(src), Role: role}
+	u := library.ImageUse{URL: UploadURL(src), Role: role}
 	if role == library.RoleContent || role == library.RoleFeature {
 		u.Alt, u.Caption = strings.TrimSpace(alt), caption
 	}

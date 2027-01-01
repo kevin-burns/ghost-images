@@ -20,6 +20,7 @@ import (
 
 const (
 	requestTimeout = 30 * time.Second
+	imageTimeout   = 10 * time.Second
 	pageSize       = 50  // documents with their html
 	listSize       = 100 // ids and times; Ghost 6 sends no more than this
 	maxResponse    = 64 << 20

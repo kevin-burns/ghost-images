@@ -141,7 +141,7 @@ func TestUnreadableContentIsAnError(t *testing.T) {
 	}
 }
 
-func TestOriginalURL(t *testing.T) {
+func TestUploadURL(t *testing.T) {
 	const ext = "https://cdn.example/size/w600/a.jpg"
 	for in, want := range map[string]string{
 		up + "a.jpg": up + "a.jpg",
@@ -152,8 +152,8 @@ func TestOriginalURL(t *testing.T) {
 		"/content/images/size/w600/2026/10/a.jpg":                                  "/content/images/2026/10/a.jpg",
 		ext: ext,
 	} {
-		if got := OriginalURL(in); got != want {
-			t.Errorf("OriginalURL(%q) = %q, want %q", in, got, want)
+		if got := UploadURL(in); got != want {
+			t.Errorf("UploadURL(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

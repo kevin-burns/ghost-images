@@ -6,6 +6,8 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +27,20 @@ type site struct {
 	gone    string // listed, but missing when it is fetched
 	fail    error  // returned after the first document
 	fetched []string
+
+	originals map[string]string // an image that is not here cannot be checked
+	mu        sync.Mutex
+	checked   []string
+}
+
+func (s *site) Original(_ context.Context, imageURL string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.checked = append(s.checked, imageURL)
+	if o, ok := s.originals[imageURL]; ok {
+		return o, nil
+	}
+	return "", errors.New("no answer")
 }
 
 func (s *site) Site() string         { return s.address }
@@ -56,8 +72,22 @@ func (s *site) Documents(_ context.Context, refs []library.Ref) iter.Seq2[librar
 }
 
 type memory struct {
-	state   library.State
-	applied int
+	state     library.State
+	applied   int
+	originals map[string]string
+}
+
+func (m *memory) Images(context.Context) ([]library.Image, error) {
+	var out []library.Image
+	for u, o := range m.originals {
+		out = append(out, library.Image{URL: u, Original: o})
+	}
+	return out, nil
+}
+
+func (m *memory) SetOriginals(_ context.Context, found map[string]string) error {
+	maps.Copy(m.originals, found)
+	return nil
 }
 
 func (m *memory) State(context.Context) (library.State, error) { return m.state, nil }
@@ -173,5 +203,36 @@ func TestUnusedNeedsACompleteRead(t *testing.T) {
 		if got := tt.c.ProvesUnused(); got != tt.want {
 			t.Errorf("%+v: got %t", tt.c, got)
 		}
+	}
+}
+
+func TestOriginalsAreLookedUpOnceAndRetriedAfterAFailure(t *testing.T) {
+	s := &site{originals: map[string]string{"a": "a_o"}}
+	m := &memory{originals: map[string]string{"a": "", "b": ""}}
+	refresh(t, s, m, false)
+	if want := map[string]string{"a": "a_o", "b": ""}; !maps.Equal(m.originals, want) {
+		t.Errorf("got %v, want %v", m.originals, want)
+	}
+	s.checked, s.originals["b"] = nil, "b"
+	refresh(t, s, m, false)
+	if !slices.Equal(s.checked, []string{"b"}) || m.originals["b"] != "b" {
+		t.Errorf("checked %v, now %v", s.checked, m.originals)
+	}
+	s.checked = nil
+	refresh(t, s, m, true)
+	if len(s.checked) != 2 {
+		t.Errorf("a full refresh checked %v, want both", s.checked)
+	}
+}
+
+// If images cannot be fetched at all, a large site must not wait for every one to time out.
+func TestLookingForOriginalsGivesUp(t *testing.T) {
+	s, m := &site{}, &memory{originals: map[string]string{}}
+	for i := range 1000 {
+		m.originals[strconv.Itoa(i)] = ""
+	}
+	refresh(t, s, m, false)
+	if len(s.checked) > 100 {
+		t.Errorf("tried %d images that all failed", len(s.checked))
 	}
 }

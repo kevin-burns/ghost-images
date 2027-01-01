@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"sync"
 	"time"
 )
 
@@ -33,6 +34,10 @@ type Source interface {
 	List(context.Context) ([]Stamp, error)
 	// Documents reads the given documents, in any order. It stops at the first error.
 	Documents(context.Context, []Ref) iter.Seq2[Document, error]
+	// Original returns the address of the file as it was uploaded, which is imageURL itself if
+	// the site keeps no other. An error means it could not find out. It must be safe for
+	// concurrent use.
+	Original(ctx context.Context, imageURL string) (string, error)
 }
 
 // Index keeps what was read from one site.
@@ -40,6 +45,9 @@ type Index interface {
 	State(context.Context) (State, error)
 	// Apply makes the whole update or none of it. Images that are no longer used stay known.
 	Apply(context.Context, Update) error
+	Images(context.Context) ([]Image, error)
+	// SetOriginals records the original address for each image address.
+	SetOriginals(context.Context, map[string]string) error
 }
 
 // State is what an index holds, as far as a refresh needs to know. Before the first refresh
@@ -67,7 +75,10 @@ type Result struct {
 
 // Refresh brings the index up to date with the site. It reads only documents whose time of
 // change differs from the index, unless full is set or the index was made with a key that sees
-// more or less. If anything cannot be read the index is left as it was.
+// more or less. If a document cannot be read the index is left as it was.
+//
+// It then looks up the original file of each image that has none recorded, or of every image
+// if full is set. One that cannot be checked stays unknown until the next refresh.
 func Refresh(ctx context.Context, src Source, idx Index, full bool, now time.Time) (Result, error) {
 	var res Result
 	old, err := idx.State(ctx)
@@ -120,7 +131,59 @@ func Refresh(ctx context.Context, src Source, idx Index, full bool, now time.Tim
 	if err := idx.Apply(ctx, up); err != nil {
 		return Result{}, err
 	}
-	return res, nil
+	return res, findOriginals(ctx, src, idx, full)
+}
+
+const (
+	// originalWorkers is how many images are looked up at once: enough to be quick, few
+	// enough to be polite to a small server.
+	originalWorkers = 6
+	// originalFailures is when to stop trying, so that a site whose images cannot be reached
+	// does not cost a timeout for each one.
+	originalFailures = 20
+)
+
+func findOriginals(ctx context.Context, src Source, idx Index, all bool) error {
+	images, err := idx.Images(ctx)
+	if err != nil {
+		return err
+	}
+	todo := make(chan string)
+	found := map[string]string{}
+	failures := 0
+	var mu sync.Mutex
+	var workers sync.WaitGroup
+	for range originalWorkers {
+		workers.Go(func() {
+			for u := range todo {
+				original, err := src.Original(ctx, u)
+				mu.Lock()
+				if err != nil {
+					failures++
+				} else {
+					found[u] = original
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	for _, i := range images {
+		mu.Lock()
+		stop := failures >= originalFailures
+		mu.Unlock()
+		if stop || ctx.Err() != nil {
+			break
+		}
+		if all || i.Original == "" {
+			todo <- i.URL
+		}
+	}
+	close(todo)
+	workers.Wait()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return idx.SetOriginals(ctx, found)
 }
 
 // Coverage says how much of the site an index knows.
@@ -139,8 +202,13 @@ func (c Coverage) ProvesUnused() bool {
 
 // Image is an image the index knows and how often it is used.
 type Image struct {
-	URL  string
-	Uses int
+	// URL is the address that content uses. Use it to find or change uses.
+	URL string
+	// Original is the address of the file as it was uploaded, often larger than the one at
+	// URL. Anything that looks at the picture itself must use this one. It equals URL if there
+	// is no other file, and is empty if that is not known yet.
+	Original string
+	Uses     int
 }
 
 // Placement is one use of an image and the document it is in. Document.Images is not filled.
