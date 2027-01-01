@@ -37,6 +37,9 @@ Ghost's own Content and Admin APIs.
 | Blocks hidden from the public inside a public post are removed from `html` with `access: true`, so nothing shows they are missing. A Content API key can never prove an image is unused | same | read 2027-01-01, not checked live |
 | `lexical` is always removed from Content API answers, so reading uses `html` with both keys | same | read 2027-01-01, not checked live |
 | A browse request takes `filter=id:[a,b]` and returns drafts too | 45 posts asked for by id | verified live 2027-01-01 |
+| An upload is stored twice: processed under its own name (at most 2000 pixels wide, JPEG at 80%, metadata removed) and untouched with `_o` added | docs.ghost.org/config, "Image optimization"; `images.js` in the Ghost source | verified live 2027-01-01: 93 of 93 images on one site have an `_o` file, and 49 of those have more pixels |
+| Older versions put `_o` before the number: `photo_o-2.jpg`, not `photo-2_o.jpg` | `getOriginalImagePath` in the Ghost source | read 2027-01-01; covered by a unit test |
+| The API never mentions the `_o` file, so the only way to know is to ask for it | Admin API images pages | verified from docs 2027-01-01 |
 | `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
 | A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
 
@@ -65,7 +68,10 @@ safeguards in decision 6 exist and are tested.
 **Library**
 
 1. **Index**: every image in posts, pages and feature images, with caption, alt text, filename
-   and every place it is used. Resized copies of one upload are collapsed into the original.
+   and every place it is used. Resized copies of one upload are collapsed into it. Each image
+   has two addresses: the one posts use, which identifies it, and the original file (`_o`).
+   Anything that looks at the picture itself (size, duplicates, descriptions, thumbnails to
+   judge by) uses the original; anything that finds or changes a use takes the other.
 2. **Incremental refresh**: re-crawl only posts whose `updated_at` changed. A draft without a
    body can change without it (see the facts table), so a full refresh stays available. A
    refresh lists every id and time first, so it also finds deleted posts. It reads everything
@@ -108,7 +114,7 @@ Keep the CMS behind one interface in the code (a port), with Ghost as its only a
 second backend does not mean a rewrite.
 
 Later: upload that cleans the image first (resize, WebP, strip EXIF/GPS, alt text); oversized
-originals; licence tracking; several sites in one config; and unused-image detection for
+originals; originals that expose where a photo was taken; licence tracking; several sites in one config; and unused-image detection for
 self-hosted installs (look at ghost-purge-images first).
 
 ## How it is verified

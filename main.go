@@ -63,10 +63,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 			}
 			return idx, nil
 		},
-		Original: ghost.OriginalURL,
-		Now:      time.Now,
-		Stdout:   stdout,
-		Stderr:   stderr,
+		Upload: ghost.UploadURL,
+		Now:    time.Now,
+		Stdout: stdout,
+		Stderr: stderr,
 	}.Run(ctx, args)
 }
 

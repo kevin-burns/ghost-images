@@ -23,7 +23,8 @@ const (
 
 // ImageUse is one appearance of an image in one piece of content.
 type ImageUse struct {
-	// URL identifies the original image: every resized copy of one upload has the same URL.
+	// URL identifies the upload, as the content refers to it: every resized copy of one upload
+	// has the same URL. It is not always the best file there is; see Image.Original.
 	URL string
 	// Alt is empty when the alt text is missing or blank. Ghost writes alt="" for both, so
 	// they cannot be told apart.

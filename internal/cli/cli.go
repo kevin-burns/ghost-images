@@ -23,7 +23,6 @@ import (
 type Index interface {
 	library.Index
 	Coverage(context.Context) (library.Coverage, error)
-	Images(context.Context) ([]library.Image, error)
 	WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error)
 	Close() error
 }
@@ -37,11 +36,11 @@ type App struct {
 	Connect func() (library.Source, error)
 	// Open opens the configured site's index, and creates it only if create is set.
 	Open func(ctx context.Context, create bool) (Index, error)
-	// Original maps the address of a resized copy to the address of the original.
-	Original func(imageURL string) string
-	Now      func() time.Time
-	Stdout   io.Writer
-	Stderr   io.Writer
+	// Upload maps the address of a resized copy to the address of the upload it was made from.
+	Upload func(imageURL string) string
+	Now    func() time.Time
+	Stdout io.Writer
+	Stderr io.Writer
 }
 
 const usage = `ghost-images builds a local library of the images on a Ghost site.
@@ -151,6 +150,10 @@ func (a App) refresh(ctx context.Context, args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	images, err := idx.Images(ctx)
+	if err != nil {
+		return err
+	}
 	if *asJSON {
 		return a.json(struct {
 			Added     int          `json:"added"`
@@ -160,8 +163,26 @@ func (a App) refresh(ctx context.Context, args []string) (err error) {
 			Coverage  coverageJSON `json:"coverage"`
 		}{res.Added, res.Updated, res.Removed, res.Unchanged, toJSON(cov)})
 	}
-	return a.print(fmt.Sprintf("%d added, %d updated, %d removed, %d unchanged\n%s",
-		res.Added, res.Updated, res.Removed, res.Unchanged, describe(cov)))
+	return a.print(fmt.Sprintf("%d added, %d updated, %d removed, %d unchanged\n%s%s",
+		res.Added, res.Updated, res.Removed, res.Unchanged, describeOriginals(images), describe(cov)))
+}
+
+func describeOriginals(images []library.Image) string {
+	separate, unknown := 0, 0
+	for _, i := range images {
+		switch i.Original {
+		case "":
+			unknown++
+		case i.URL:
+		default:
+			separate++
+		}
+	}
+	s := fmt.Sprintf("Found a separate original file for %d of %d images.\n", separate, len(images))
+	if unknown > 0 {
+		s += fmt.Sprintf("%d images could not be checked for one. The next refresh tries again.\n", unknown)
+	}
+	return s
 }
 
 // ask opens an existing index and passes it to do.
@@ -199,7 +220,7 @@ func (a App) images(ctx context.Context, args []string) error {
 		shown := []imageJSON{}
 		for _, i := range all {
 			if !*unused || i.Uses == 0 {
-				shown = append(shown, imageJSON{i.URL, i.Uses})
+				shown = append(shown, toImageJSON(i))
 			}
 		}
 		if *asJSON {
@@ -235,10 +256,10 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		wanted := a.Original(got[0])
+		wanted := a.Upload(got[0])
 		var found []library.Image
 		for _, i := range all {
-			if i.URL == wanted || path.Base(i.URL) == wanted {
+			if wanted == i.URL || wanted == i.Original || wanted == path.Base(i.URL) || wanted == path.Base(i.Original) {
 				found = append(found, i)
 			}
 		}
@@ -254,6 +275,9 @@ func (a App) whereUsed(ctx context.Context, args []string) error {
 				return err
 			}
 			fmt.Fprintf(&b, "%s\n", clean(i.URL))
+			if i.Original != "" && i.Original != i.URL {
+				fmt.Fprintf(&b, "original: %s\n", clean(i.Original))
+			}
 			w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 			for _, p := range places {
 				d, u := p.Document, p.Use
@@ -356,8 +380,18 @@ func toJSON(c library.Coverage) coverageJSON {
 }
 
 type imageJSON struct {
-	URL  string `json:"url"`
-	Uses int    `json:"uses"`
+	URL string `json:"url"`
+	// Original is null if it is not known, and equal to url if there is no other file.
+	Original *string `json:"original"`
+	Uses     int     `json:"uses"`
+}
+
+func toImageJSON(i library.Image) imageJSON {
+	j := imageJSON{URL: i.URL, Uses: i.Uses}
+	if i.Original != "" {
+		j.Original = &i.Original
+	}
+	return j
 }
 
 type documentJSON struct {

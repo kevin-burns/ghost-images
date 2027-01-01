@@ -43,6 +43,7 @@ in this example is invented:
 
 ```text
 https://blog.example/content/images/2026/10/harbour.jpg
+original: https://blog.example/content/images/2026/10/harbour_o.jpg
   A week on the north coast  feature image  no alt text
   Twelve photos (draft)      in the text    alt: Fishing boats in a small harbour
 
@@ -69,8 +70,22 @@ and 2 if the command line was wrong.
 Card images are left out of the alt-text audit because Ghost has no field for their alt text. It
 writes a fixed value or none, so there is nothing for you to correct.
 
-Ghost serves resized copies of each upload. They are counted as the original, so one photo at
-four widths is one image. `data:` images are ignored.
+Ghost serves resized copies of each upload. They are counted as one image, so a photo at four
+widths appears once. `data:` images are ignored.
+
+### The original file
+
+The file a post uses is usually not the one you uploaded. By default Ghost
+[processes each upload](https://docs.ghost.org/config#image-optimization): at most 2000 pixels
+wide, JPEG at 80% quality, metadata removed. It keeps your untouched file beside it, with `_o`
+added to the name: `harbour.jpg` and `harbour_o.jpg`.
+
+`refresh` looks for that original once for each image, by asking your site for the file. No key is
+sent with these requests. `where-used` shows its address, and `images --json` has it as
+`original`: `null` if it could not be checked, and the same as `url` if there is no other file.
+
+The original keeps its metadata, which for a photo can include where it was taken, and anyone who
+guesses the `_o` address can download it.
 
 ## What each key can read
 
@@ -108,7 +123,8 @@ it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Delete the file to start a
 
 A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
 changed, and removes the ones that are gone. If anything fails on the way, the index stays as it
-was. Switching between a Content API key and an Admin API key reads everything again, because
+was. Looking for original files comes last, and one that cannot be checked is tried again at the
+next refresh. Switching between a Content API key and an Admin API key reads everything again, because
 the two see different things.
 
 Know these limits:

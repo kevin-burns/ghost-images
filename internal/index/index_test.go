@@ -131,6 +131,45 @@ func TestAFailedUpdateChangesNothing(t *testing.T) {
 	}
 }
 
+func TestOriginals(t *testing.T) {
+	x := open(t, filepath.Join(t.TempDir(), "i.db"))
+	d := doc("1", use("a", "", library.RoleContent), use("b", "", library.RoleContent))
+	apply(t, x, library.Update{Put: []library.Document{d}})
+	if err := x.SetOriginals(t.Context(), map[string]string{"a": "a_o"}); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, x, library.Update{Put: []library.Document{d}}) // reading the post again keeps it
+	got, err := x.Images(t.Context())
+	if want := []library.Image{{URL: "a", Original: "a_o", Uses: 1}, {URL: "b", Uses: 1}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// Version 1 had no originals. Opening such a file keeps its contents.
+func TestVersion1IsUpgraded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "i.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), migrations[0]+"PRAGMA user_version = 1; INSERT INTO images (url) VALUES ('a')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second time there is nothing left to do
+		x := open(t, path)
+		got, err := x.Images(t.Context())
+		if want := []library.Image{{URL: "a"}}; err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("got %+v, %v", got, err)
+		}
+		if err := x.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestOpenRefusesOtherFiles(t *testing.T) {
 	for name, setup := range map[string]string{
 		"a newer version":   "PRAGMA user_version = 999",

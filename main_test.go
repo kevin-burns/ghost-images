@@ -19,9 +19,10 @@ var (
 	adminKey   = strings.Repeat("cd", 12) + ":" + strings.Repeat("ef", 32)
 )
 
+// The images are on an address nothing listens on, so these tests never leave this computer.
 const (
-	harbour = "https://blog.example/content/images/2026/10/harbour.jpg"
-	desk    = "https://blog.example/content/images/2026/10/desk.jpg"
+	harbour = "http://127.0.0.1:1/content/images/2026/10/harbour.jpg"
+	desk    = "http://127.0.0.1:1/content/images/2026/10/desk.jpg"
 	first   = `{"id":"1","title":"North\u001b[31m coast","url":"https://blog.example/north/","status":"published","updated_at":"2026-10-12T08:30:00.000Z","feature_image":"` + harbour + `","html":"<img src='` + desk + `' alt='A desk'>"}`
 	second  = `{"id":"2","title":"Draft two","url":"https://blog.example/p/2/","status":"draft","updated_at":"2026-10-12T08:30:00.000Z","html":"<img src='` + harbour + `' alt='Boats'>"}`
 )
@@ -37,6 +38,14 @@ func newBlog(t *testing.T, posts ...string) *blog {
 	t.Helper()
 	b := &blog{posts: posts, data: t.TempDir(), key: adminKey}
 	b.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			if strings.HasSuffix(r.URL.Path, "_o.jpg") {
+				w.Header().Set("Content-Type", "image/jpeg")
+			} else {
+				w.WriteHeader(http.StatusNotFound)
+			}
+			return
+		}
 		resource, items := "posts", b.posts
 		if strings.Contains(r.URL.Path, "/pages/") {
 			resource, items = "pages", nil
@@ -75,7 +84,7 @@ func contains(t *testing.T, got string, want ...string) {
 
 func TestRefreshThenAsk(t *testing.T) {
 	b := newBlog(t, first, second)
-	contains(t, b.ok(t, "refresh"), "2 added", "0 removed", "2 posts and pages")
+	contains(t, b.ok(t, "refresh"), "2 added", "0 removed", "2 posts and pages", "2 images could not be checked")
 	contains(t, b.ok(t, "refresh"), "2 unchanged")
 	contains(t, b.ok(t, "refresh", "--full"), "2 updated")
 	contains(t, b.ok(t, "images"), "2  "+harbour, "1  "+desk, "2 posts and pages")
@@ -86,6 +95,23 @@ func TestRefreshThenAsk(t *testing.T) {
 		if strings.Contains(out, desk) || strings.Contains(out, "\x1b") {
 			t.Errorf("where-used %s shows another image or a raw control character:\n%q", arg, out)
 		}
+	}
+}
+
+func TestOriginalFile(t *testing.T) {
+	b := newBlog(t)
+	shrunk, full := b.URL+"/content/images/2026/10/big.jpg", b.URL+"/content/images/2026/10/big_o.jpg"
+	b.posts = []string{`{"id":"1","title":"Big","status":"published","updated_at":"2026-10-12T08:30:00.000Z","feature_image":"` + shrunk + `"}`}
+	contains(t, b.ok(t, "refresh"), "1 of 1 images")
+	for _, arg := range []string{"big.jpg", "big_o.jpg", full} {
+		contains(t, b.ok(t, "where-used", arg), shrunk, "original: "+full, "Big")
+	}
+	var images struct {
+		Images []struct{ URL, Original string }
+	}
+	decode(t, b.ok(t, "images", "--json"), &images)
+	if len(images.Images) != 1 || images.Images[0].URL != shrunk || images.Images[0].Original != full {
+		t.Errorf("got %+v", images)
 	}
 }
 
