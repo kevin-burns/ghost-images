@@ -1,7 +1,7 @@
 name: release
 
 # A pushed tag vX.Y.Z builds the binaries and a DRAFT release with checksums. Nothing is public
-# until the draft is published by hand. See docs/RELEASING.md.
+# until the draft is published by hand.
 on:
   push:
     tags: ['v*']
@@ -23,7 +23,7 @@ jobs:
           SET: ${{ secrets.MACOS_SIGN_P12 != '' && secrets.MACOS_SIGN_PASSWORD != '' && secrets.MACOS_NOTARY_KEY != '' && secrets.MACOS_NOTARY_KEY_ID != '' && secrets.MACOS_NOTARY_ISSUER_ID != '' }}
         run: |
           if [ "$SET" != true ]; then
-            echo "A MACOS_* secret is missing, so macOS would block the binaries. See docs/RELEASING.md."
+            echo "A MACOS_* secret is missing, so macOS would block the binaries."
             exit 1
           fi
       # Pinned by commit: this job can write to the repository and holds the signing key.

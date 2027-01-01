@@ -2,7 +2,6 @@ version: 2
 project_name: ghost-images
 
 # A pushed tag vX.Y.Z builds a draft release, through .github/workflows/release.yml.
-# The steps of a release are in docs/RELEASING.md.
 
 before:
   hooks:
