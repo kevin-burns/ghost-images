@@ -16,7 +16,8 @@ below. They only read your site. This list shows what exists today.
 - [x] Local index: every image, where it is used, and refreshes that fetch only what changed
 - [x] Commands to build the index, list images and find where one is used
 - [ ] Search and duplicates
-- [ ] Audits: alt text, social cards, broken and external images
+- [x] Audit: missing and weak alt text
+- [ ] Audits: social cards, broken and external images
 - [ ] Local web app
 - [ ] Changes to a site: fill alt text, replace an image
 
@@ -55,6 +56,7 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `refresh` | reads the site and updates the local index; `--full` reads every post again |
 | `images` | lists the images and how often each is used; `--unused` lists those in no post or page |
 | `where-used <image>` | lists the posts and pages that use an image |
+| `audit alt-text` | lists images with missing or weak alt text, grouped by post |
 
 Add `--json` to any of them for scripts. The exit code is 0 for success, 1 if the command failed
 and 2 if the command line was wrong.
@@ -113,6 +115,25 @@ How keys are handled:
 
 If the number of posts read does not match the number Ghost reports, the read fails instead of
 giving you a list with gaps.
+
+## The alt-text audit
+
+`audit alt-text` checks every place where you can set an alt text: feature images and the images
+in your posts. It works from the local index, without an AI model, and reports four problems:
+
+| problem | example |
+|---|---|
+| no alt text | |
+| a file name | `IMG_4032.JPG`, or `harbour-dawn` on `harbour-dawn.jpg` |
+| repeats the caption | a screen reader would read the same words twice |
+| says nothing | `image`, `Photo 3`, `...` |
+
+It reports only what is certainly not a description, so a short alt text is fine. The list of
+words that say nothing is English only.
+
+An empty alt text is right for an image that is only decoration. Ghost has no way to mark one, so
+the audit lists those too. Finding problems is not a failure: the exit code is still 0, and
+scripts can count `findings` in the `--json` output.
 
 ## The local index
 

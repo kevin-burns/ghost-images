@@ -107,6 +107,25 @@ func TestTheIndexSurvivesClosing(t *testing.T) {
 	}
 }
 
+func TestAllUsesInReadingOrder(t *testing.T) {
+	x := open(t, filepath.Join(t.TempDir(), "i.db"))
+	apply(t, x, library.Update{Put: []library.Document{
+		doc("2", use("c", "", library.RoleContent)),
+		doc("1", use("b", "", library.RoleFeature), use("a", "", library.RoleContent)),
+	}})
+	all, err := x.AllUses(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range all {
+		got = append(got, p.Document.ID+p.Use.URL)
+	}
+	if want := []string{"1b", "1a", "2c"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 func TestChangedAndRemovedDocuments(t *testing.T) {
 	x := open(t, filepath.Join(t.TempDir(), "i.db"))
 	apply(t, x, library.Update{Put: []library.Document{doc("1", use("a", "", library.RoleContent)), doc("2", use("b", "", library.RoleContent))}})

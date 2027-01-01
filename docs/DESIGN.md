@@ -93,7 +93,8 @@ safeguards in decision 6 exist and are tested.
 
 9. **Alt-text audit**: missing alt text, and alt text that is a filename, a copy of the caption
    or a placeholder word. Images in cards whose alt text Ghost fixes are left out, because
-   nobody can correct them. With a model configured, a suggested text the user approves.
+   nobody can correct them. Only texts that are certainly not a description are reported; a
+   short one is not a problem. With a model configured, a suggested text the user approves.
 10. **Search by content**: with a model configured, a short description of each image, indexed
     so images can be found by what they show.
 11. **Social card coverage**: posts with no feature image, or no og or Twitter image (Ghost falls

@@ -21,6 +21,9 @@ const (
 	RoleLinkPreview Role = "link-preview"
 )
 
+// HasAltText reports whether an author can set the alt text of an image in this role.
+func (r Role) HasAltText() bool { return r == RoleContent || r == RoleFeature }
+
 // ImageUse is one appearance of an image in one piece of content.
 type ImageUse struct {
 	// URL identifies the upload, as the content refers to it: every resized copy of one upload
