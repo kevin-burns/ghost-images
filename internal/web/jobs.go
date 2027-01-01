@@ -196,7 +196,7 @@ func (j *jobs) start(k kind, do func(ctx context.Context, update func(func(*stat
 	}
 	j.group.Go(func() {
 		defer cancel()
-		err := do(ctx, update)
+		err := recovered(func() error { return do(ctx, update) })
 		update(func(s *status) {
 			s.Ended = j.now()
 			switch {
@@ -211,6 +211,19 @@ func (j *jobs) start(k kind, do func(ctx context.Context, update func(func(*stat
 		})
 	})
 	return nil
+}
+
+var errPanic = errors.New("something went wrong inside ghost-images, so this work ended early")
+
+// recovered runs do, and makes an error of a panic, so that a fault in one piece of work does
+// not end the app.
+func recovered(do func() error) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = errPanic
+		}
+	}()
+	return do()
 }
 
 // busy returns an error if work is going on.
@@ -254,7 +267,9 @@ func snapshot(w *job) (status, bool) {
 
 // close stops the work and waits for it, for a limited time.
 func (j *jobs) close() error {
+	j.mu.Lock() // so that no work starts between its check and the wait below
 	j.cancel()
+	j.mu.Unlock()
 	ended := make(chan struct{})
 	go func() {
 		j.group.Wait()
