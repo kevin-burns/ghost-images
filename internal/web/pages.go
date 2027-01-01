@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/ghost-images/internal/version"
 )
 
 //go:embed templates
@@ -55,6 +56,7 @@ type view struct {
 	// Reload is set on the page of running work, which reloads itself without a script.
 	Reload bool
 	Data   any
+	Build  version.Build
 }
 
 // answer is what a handler wants shown: a page, or else the address to go to.
@@ -139,6 +141,7 @@ func (s *Server) failure(r *http.Request, err error) answer {
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, a answer) {
+	a.view.Build = s.cfg.Build
 	if work, ok := s.jobs.current(); ok && work.Running() {
 		a.view.Work = &work
 		a.view.Reload = work.Path() == r.URL.Path
@@ -296,6 +299,18 @@ func roleName(r library.Role) string {
 		return "card image"
 	case library.RoleLinkPreview:
 		return "link preview"
+	case library.RoleTag:
+		return "tag image"
+	case library.RoleProfile:
+		return "author photo"
+	case library.RoleCover:
+		return "cover image"
+	case library.RoleHeader:
+		return "newsletter header"
+	case library.RoleLogo:
+		return "site logo"
+	case library.RoleIcon:
+		return "site icon"
 	}
 	return string(r)
 }

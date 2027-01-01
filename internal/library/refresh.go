@@ -19,7 +19,8 @@ type Ref struct {
 // Ref returns the document's identity.
 func (d Document) Ref() Ref { return Ref{Kind: d.Kind, ID: d.ID} }
 
-// Stamp is a document's identity and when it last changed.
+// Stamp is a document's identity and when it last changed. The time is zero if the site does not
+// say, and then every refresh reads the document.
 type Stamp struct {
 	Ref
 	UpdatedAt time.Time
@@ -69,7 +70,8 @@ type Update struct {
 	Remove         []Ref
 }
 
-// Result counts what a refresh did.
+// Result counts what a refresh did to posts and pages. The other places are not counted: some
+// are read every time, whether they changed or not.
 type Result struct {
 	Added, Updated, Removed, Unchanged int
 }
@@ -104,23 +106,28 @@ func Refresh(ctx context.Context, src Source, idx Index, full bool, now time.Tim
 	for _, s := range stamps {
 		listed[s.Ref] = true
 		at, known := old.Documents[s.Ref]
+		count := &res.Unchanged
 		switch {
 		case !known:
-			res.Added++
-		case full || !at.Equal(s.UpdatedAt) || slices.Contains(written, s.Ref):
-			res.Updated++
-		default:
-			res.Unchanged++
-			continue
+			count = &res.Added
+		case full || s.UpdatedAt.IsZero() || !at.Equal(s.UpdatedAt) || slices.Contains(written, s.Ref):
+			count = &res.Updated
 		}
-		fetch = append(fetch, s.Ref)
+		if count != &res.Unchanged {
+			fetch = append(fetch, s.Ref)
+		}
+		if s.Kind.IsArticle() {
+			*count++
+		}
 	}
 	for ref := range old.Documents {
 		if !listed[ref] {
 			up.Remove = append(up.Remove, ref)
+			if ref.Kind.IsArticle() {
+				res.Removed++
+			}
 		}
 	}
-	res.Removed = len(up.Remove)
 
 	for d, err := range src.Documents(ctx, fetch) {
 		if err != nil {
@@ -208,14 +215,19 @@ func findOriginals(ctx context.Context, src Source, idx Index, all bool) error {
 type Coverage struct {
 	RefreshedAt    time.Time
 	SeesEverything bool
-	Documents      int
-	Unread         int
+	// BeyondPosts is false for an index made by a version that read only posts and pages.
+	BeyondPosts bool
+	// Documents counts posts and pages, and Unread those that were not read completely.
+	Documents int
+	Unread    int
+	// NotRead names the other places that the key may not read, such as "newsletters".
+	NotRead string
 }
 
 // ProvesUnused reports whether an image with no uses in the index is really unused. Anything
 // short of a complete read leaves room for a use that was not seen.
 func (c Coverage) ProvesUnused() bool {
-	return !c.RefreshedAt.IsZero() && c.SeesEverything && c.Unread == 0
+	return !c.RefreshedAt.IsZero() && c.SeesEverything && c.BeyondPosts && c.Unread == 0 && c.NotRead == ""
 }
 
 // Image is an image the index knows and how often it is used.

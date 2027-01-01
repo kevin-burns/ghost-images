@@ -19,6 +19,7 @@ import (
 	"github.com/kevin-burns/ghost-images/internal/audit"
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/ghost-images/internal/version"
 )
 
 // Index is an open index, as far as the app uses it.
@@ -59,6 +60,8 @@ type Config struct {
 	// Redact removes keys from the text of an error before it is shown.
 	Redact func(string) string
 	Now    func() time.Time
+	// Build is shown at the foot of every page.
+	Build version.Build
 }
 
 const (

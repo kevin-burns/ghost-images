@@ -67,6 +67,7 @@ h2 { font-family: var(--display); font-weight: 600; font-size: 22px; margin: 1.5
 .panel > h2:first-child, .list h2 { margin-top: 0; }
 .list h2 { font-size: 19px; margin-bottom: .25rem; }
 .lede { color: var(--ink-soft); max-width: 70ch; margin: 0 0 1rem; }
+footer.app { padding: 1rem 1.5rem; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-soft); }
 .hint { font-size: 13px; color: var(--ink-soft); margin: .3rem 0; }
 .note { max-width: 75ch; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: .7rem .9rem; }
 .error, .missing { color: var(--grease); font-weight: 600; }

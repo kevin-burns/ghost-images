@@ -31,11 +31,15 @@ type CardReport struct {
 	FeatureImage int
 }
 
-// SocialCards finds documents that will look wrong when they are shared. Two different images
+// SocialCards finds posts and pages that will look wrong when they are shared. Two different images
 // that were both set are taken to be on purpose.
 func SocialCards(docs []library.Document) CardReport {
-	r := CardReport{Checked: len(docs)}
+	var r CardReport
 	for _, d := range docs {
+		if !d.Kind.IsArticle() {
+			continue
+		}
+		r.Checked++
 		set := map[library.Role]string{}
 		for _, u := range d.Images {
 			set[u.Role] = u.URL

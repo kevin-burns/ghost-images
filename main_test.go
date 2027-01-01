@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -42,6 +43,12 @@ type blog struct {
 	writes atomic.Int32
 
 	pages []string
+	// places are the tags, users (or authors) and newsletters, by resource, and settings the
+	// fields of the site's settings.
+	places   map[string][]string
+	settings map[string]string
+	// noNewsletters has the key belong to a role that may not read them.
+	noNewsletters bool
 	// writable lets a test change the site. Without it a single write fails the test.
 	writable bool
 	// write is the value of GHOST_IMAGES_WRITE, and stdin what is typed.
@@ -98,6 +105,24 @@ func newBlog(t *testing.T, posts ...string) *blog {
 			return
 		}
 		resource, items := "posts", b.posts
+		asked := path.Base(r.URL.Path)
+		if asked == "settings" {
+			list := []map[string]string{}
+			for k, v := range b.settings {
+				list = append(list, map[string]string{"key": k, "value": v})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"settings": list})
+			return
+		}
+		for _, name := range []string{"tags", "users", "authors", "newsletters"} {
+			if asked == name && b.noNewsletters && name == "newsletters" {
+				refuse(w, http.StatusForbidden)
+				return
+			}
+			if asked == name {
+				resource, items = name, b.places[name]
+			}
+		}
 		if strings.Contains(r.URL.Path, "/pages/") {
 			resource, items = "pages", b.pages
 		}
@@ -541,11 +566,49 @@ func TestEachSiteHasItsOwnIndex(t *testing.T) {
 	}
 }
 
+// An image that only a tag, an author, a newsletter or the site uses is in use.
+func TestImagesOutsidePostsAreNotUnused(t *testing.T) {
+	const dir = "https://blog.example/content/images/2026/10/"
+	b := newBlog(t, first)
+	b.places = map[string][]string{
+		"tags":        {`{"id":"t1","name":"Coast","url":"https://blog.example/tag/coast/","updated_at":"2026-10-12T08:30:00.000Z","feature_image":"` + dir + `tag.jpg"}`},
+		"users":       {`{"id":"u1","name":"Ada","url":"https://blog.example/author/ada/","updated_at":"2026-10-12T08:30:00.000Z","profile_image":"` + dir + `ada.jpg"}`},
+		"newsletters": {`{"id":"n1","name":"Weekly","updated_at":null,"header_image":"` + dir + `head.jpg"}`},
+	}
+	b.settings = map[string]string{"title": "The blog", "logo": dir + "logo.png"}
+	contains(t, b.ok(t, "refresh"), "1 added", "From 1 posts and pages")
+	contains(t, b.ok(t, "refresh"), "0 added, 0 updated, 0 removed, 1 unchanged posts and pages")
+	contains(t, b.ok(t, "images", "--unused"), "No known image is unused")
+	contains(t, b.ok(t, "where-used", "tag.jpg"), "Coast (tag)", "tag image")
+	contains(t, b.ok(t, "where-used", "ada.jpg"), "Ada (author)", "author photo")
+	contains(t, b.ok(t, "where-used", "head.jpg"), "Weekly (newsletter)", "newsletter header")
+	contains(t, b.ok(t, "where-used", "logo.png"), "The blog (site)", "site logo")
+	contains(t, b.ok(t, "where-used", "--json", "logo.png"), `"kind": "site"`, `"role": "logo"`)
+	if out := b.ok(t, "audit", "alt-text"); strings.Contains(out, "tag.jpg") || strings.Contains(out, "logo.png") {
+		t.Errorf("an image that cannot have alt text is reported:\n%s", out)
+	}
+
+	// Settings have no time of change, and still a new logo is seen.
+	b.settings["logo"] = dir + "new.png"
+	b.ok(t, "refresh")
+	contains(t, b.ok(t, "images", "--unused"), "0  "+dir+"logo.png", "1 images", "theme", "code injection")
+}
+
+func TestWhatTheKeyMayNotReadIsNamed(t *testing.T) {
+	b := newBlog(t, first)
+	b.noNewsletters = true
+	contains(t, b.ok(t, "refresh"), "From 1 posts", "does not allow it: newsletters")
+	if code, _, errs := b.run(t, "images", "--unused"); code == 0 || !strings.Contains(errs, "newsletters") {
+		t.Errorf("exit %d, %q", code, errs)
+	}
+	contains(t, start(t, b).page("/?filter=unused", "cannot tell which images are unused"), "does not allow it: newsletters")
+}
+
 func TestHelpAndVersion(t *testing.T) {
 	b := newBlog(t)
 	for _, arg := range []string{"help", "--help", "-h"} {
 		contains(t, b.ok(t, arg), "Usage", "refresh", "images", "where-used", "GHOST_IMAGES_URL", "GHOST_IMAGES_KEY")
 	}
 	contains(t, b.ok(t, "images", "--help"), "--unused")
-	contains(t, b.ok(t, "version"), "dev")
+	contains(t, b.ok(t, "version"), "dev", "source: https://github.com/kevin-burns/ghost-images")
 }

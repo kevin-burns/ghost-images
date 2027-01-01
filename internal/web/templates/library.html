@@ -1,5 +1,5 @@
 {{define "main"}}{{with .Data}}
-<h1>{{count .Images "image"}} in {{count .Documents "post and page"}}</h1>
+<h1>{{count .Images "image"}}, {{count .Documents "post and page"}}</h1>
 <p class="lede">Resized copies are folded into their original, so one photo at three widths is one frame.</p>
 {{template "coverage" .Coverage}}
 <div class="toolbar">
@@ -13,8 +13,8 @@
 {{if not $.Work}}{{template "refresh-button" "Refresh index"}}{{end}}
 </div>
 {{with $.Work}}{{template "later" .}}{{end}}
-{{if .Unproven}}<p class="note">ghost-images cannot tell which images are unused: the last refresh did not see every post and image. Refresh with an Admin API key that reads everything.</p>
-{{else}}{{if eq .Filter "unused"}}<p class="note">These are in no post or page, among the images the index has seen. Before you delete one, check that it is not a tag image, an author photo, the site logo or part of the theme: ghost-images does not read those.</p>{{end}}
+{{if .Unproven}}<p class="note">ghost-images cannot tell which images are unused: the last refresh did not see every place an image can be. Refresh with an Admin API key that reads everything.</p>
+{{else}}{{if eq .Filter "unused"}}<p class="note">No post, page, tag, author, newsletter or site setting uses these. Before you delete one, check your theme and its settings, code injection, snippets and the emails members get: ghost-images does not read those.</p>{{end}}
 {{if .Frames.Items}}<p class="hint">Showing {{.Frames.First}} to {{len .Frames.Items | last .Frames.First}} of {{.Frames.Total}}.</p>
 <ul class="sheet">{{range .Frames.Items}}<li><a class="frame{{if .Mark}} flag{{end}}" data-n="{{.Number}}" href="{{at .Link}}">
 {{with .Mark}}<span class="mark">{{.}}</span>{{end}}

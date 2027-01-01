@@ -1,11 +1,12 @@
 # ghost-images
 
-A local image library and audit for [Ghost](https://ghost.org) sites. It finds every image your
-posts and pages use, where each one is used, and which ones need attention: missing alt text, no
-social card, broken links, images hosted on someone else's site.
+A local image library and audit for [Ghost](https://ghost.org) sites. It finds the images your
+posts, pages, tags, authors, newsletters and site settings use, where each one is used, and which
+ones need attention: missing alt text, no social card, broken links, images hosted on someone
+else's site.
 
 Ghost's Admin API can upload an image but has no endpoint to list them. `ghost-images` rebuilds
-the list by reading your posts and pages through Ghost's own APIs, so it is meant for Ghost(Pro)
+the list by reading those places through Ghost's own APIs, so it is meant for Ghost(Pro)
 and self-hosted sites alike.
 
 **Status: early, before version 1.0.** [CHANGELOG.md](CHANGELOG.md) lists what each release brings.
@@ -14,6 +15,7 @@ Only `apply` and `undo` can change your site, and only if you
 
 - [x] Find the images in a post, from its HTML or from the editor's own format (Lexical)
 - [x] Read all posts and pages from a site, including feature images and social card images
+- [x] Read the images of tags, authors, newsletters and the site itself
 - [x] Local index: every image, where it is used, and refreshes that fetch only what changed
 - [x] Commands to build the index, list images and find where one is used
 - [x] Search by file name, alt text and caption
@@ -73,8 +75,8 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | command | what it does |
 |---|---|
 | `refresh` | reads the site and updates the local index; `--full` reads every post again |
-| `images` | lists the images and how often each is used; `--unused` lists those in no post or page |
-| `where-used <image>` | lists the posts and pages that use an image |
+| `images` | lists the images and how often each is used; `--unused` lists those that nothing uses any more |
+| `where-used <image>` | lists every place that uses an image |
 | `search <words>` | finds images by file name, alt text and caption |
 | `decorative <image>...` | marks images that need no alt text; `--undo` removes the mark, and without an image it lists them |
 | `audit alt-text` | lists images with missing or weak alt text, grouped by post |
@@ -132,9 +134,11 @@ Content API key and an Admin API key.
 | Members-only and paid posts | only what the public sees; reported as not fully read | yes |
 | Blocks hidden from the public inside a public post | missing, and Ghost gives no sign of it | yes |
 | Drafts | no | yes |
+| Images of tags, authors and newsletters, and the site's logo, icon, cover and social cards | of public ones | yes |
 
 With a Content API key, `ghost-images` therefore never calls an image unused. A staff access
-token also works in place of an Admin API key, with the permissions of that staff member.
+token also works in place of an Admin API key, with the permissions of that staff member. What its
+role may not read is named in the output, and then no image is called unused either.
 
 How keys are handled:
 
@@ -288,8 +292,10 @@ that do not load into two lists:
 
 It sends no key, but each server that holds one of your images sees a request from your computer.
 
-`audit external-images` lists the images in your posts that are on a server you do not control,
+`audit external-images` lists the images your site uses that are on a server you do not control,
 where they can change or disappear without notice. It works from the local index and asks nobody.
+An author photo that Ghost took from Gravatar and the cover image that comes with Ghost are on other
+servers too, so they are listed.
 Pictures in link previews are left out, because the linked page chose them.
 
 Pictures chosen with Ghost's Unsplash picker are listed too. Ghost does not copy them: the post
@@ -326,16 +332,18 @@ each write. A copy has the full text of the post, also of a draft. Everything el
 from Ghost.
 
 A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
-changed, and removes the ones that are gone. If anything fails on the way, the index stays as it
+changed, and removes the ones that are gone. Tags, authors and newsletters work the same way. The
+site settings have no time, so they are read each time. If anything fails on the way, the index stays as it
 was. Looking for original files comes last, and one that cannot be checked is tried again at the
 next refresh. Switching between a Content API key and an Admin API key reads everything again, because
 the two see different things.
 
 Know these limits:
 
-- **"Unused" means in no post or page.** Tag images, author photos, the site logo and theme files
-  are not read, so check those before you delete anything.
-- **Only images the index has seen in a post can be found unused.** Ghost does not list uploads,
+- **"Unused" means that no post, page, tag, author, newsletter or site setting uses it.** Theme files
+  and theme settings, code injection, snippets, and emails that are not posts, such as welcome
+  emails, are not read. Check those before you delete anything.
+- **Only images the index has seen in use can be found unused.** Ghost does not list uploads,
   so an image that was already unused before the first refresh stays unknown.
 - A draft with no text can change without its time changing. A full refresh picks that up.
 
@@ -449,9 +457,8 @@ after a few images, about how long is left. You can stop it, and review while it
 suggestion is kept as it arrives, so the next run goes on from there. The result of a check is
 kept only until the program ends.
 
-The unused filter means what `images --unused` means: in no post or page, among the images the
-index has seen. Such an image can still be a tag image, an author photo, the site logo or part of
-the theme.
+The unused filter means what `images --unused` means: nothing that `ghost-images` reads uses them, among the
+images the index has seen. [The local index](#the-local-index) says what is not read.
 
 Your browser loads the pictures from where your posts have them, so those servers see requests
 from your computer. For an upload the library asks for Ghost's copy 600 pixels wide.

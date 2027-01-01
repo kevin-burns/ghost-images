@@ -438,7 +438,7 @@ func TestServeLibrary(t *testing.T) {
 	b.ok(t, "decorative", "deco.png")
 	a := start(t, b)
 
-	body := a.page("/", "68 images in 1 post", "Last refreshed", "Needs attention (2)", `loading="lazy"`, `referrerpolicy="no-referrer"`,
+	body := a.page("/", "ghost-images dev", `href="https://github.com/kevin-burns/ghost-images"`, "68 images, 1 post", "Last refreshed", "Needs attention (2)", `loading="lazy"`, `referrerpolicy="no-referrer"`,
 		"/content/images/size/w600/2026/10/p000.png", `alt="A good long description 0"`, "page=2")
 	if n := strings.Count(body, `<img `); n != 60 {
 		t.Errorf("%d pictures on the first page", n)
@@ -455,7 +455,7 @@ func TestServeLibrary(t *testing.T) {
 		t.Errorf("search:\n%s", body)
 	}
 	a.page("/?q=description", "page=2&amp;q=description")
-	a.page("/?filter=unused", "in no post or page", "tag image", "author photo", "site logo", "theme")
+	a.page("/?filter=unused", "No post, page, tag, author, newsletter or site setting uses these", "theme", "code injection")
 
 	// With a key that does not see everything, nothing is called unused.
 	b.key = contentKey
@@ -752,7 +752,7 @@ func TestServeStartsWithoutAnIndex(t *testing.T) {
 	}
 	a.finished()
 	a.page("/refresh", "1 added, 0 updated, 0 removed, 0 unchanged")
-	a.page("/", "2 images in 1 post")
+	a.page("/", "2 images, 1 post")
 	a.page("/review", "no suggestions")
 }
 
