@@ -1,6 +1,7 @@
 package ghost
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,7 +27,7 @@ const (
 	maxResponse    = 64 << 20
 )
 
-// Client reads one Ghost site. It has no method that writes.
+// Client reads one Ghost site. It has no method that writes; see Editor for that.
 type Client struct {
 	base string
 	key  Key
@@ -221,9 +222,22 @@ func (c *Client) browse(ctx context.Context, resource string, q url.Values) iter
 	}
 }
 
-// get sends one request and returns the body of a 200 answer. Its errors never contain the
-// key, the token or a URL with a query.
+// get asks for a resource and returns the body of the answer.
 func (c *Client) get(ctx context.Context, resource string, q url.Values) ([]byte, error) {
+	return c.send(ctx, http.MethodGet, resource, q, nil)
+}
+
+// statusError is an answer from the site other than 200 or a redirect.
+type statusError struct {
+	code int
+	msg  string
+}
+
+func (e *statusError) Error() string { return fmt.Sprintf("the site answered %d: %s", e.code, e.msg) }
+
+// send sends one request and returns the body of a 200 answer. Its errors never contain the
+// key, the token or a URL with a query.
+func (c *Client) send(ctx context.Context, method, resource string, q url.Values, data []byte) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 
@@ -233,12 +247,15 @@ func (c *Client) get(ctx context.Context, resource string, q url.Values) ([]byte
 	} else {
 		q.Set("key", c.key.parts.content)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/ghost/api/"+api+"/"+resource+"/?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/ghost/api/"+api+"/"+resource+"/?"+q.Encode(), bytes.NewReader(data))
 	if err != nil {
 		return nil, errors.New("the site address cannot be used in a request")
 	}
 	req.Header.Set("Accept-Version", "v5.0")
 	req.Header.Set("User-Agent", "ghost-images")
+	if data != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Ghost "+token)
 	}
@@ -268,7 +285,7 @@ func (c *Client) get(ctx context.Context, resource string, q url.Values) ([]byte
 		return nil, fmt.Errorf("the site redirects to %s; use its own address, not one behind a login page", to)
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the site answered %d: %s", res.StatusCode, c.scrub(reason(body), token))
+		return nil, &statusError{res.StatusCode, c.scrub(reason(body), token)}
 	}
 	return body, nil
 }
