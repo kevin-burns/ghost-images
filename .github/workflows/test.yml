@@ -103,6 +103,6 @@ jobs:
       # been built with a Go toolchain >= the one in go.mod, otherwise
       # golangci-lint refuses to load: "the Go language version used to
       # build golangci-lint is lower than the targeted Go version".
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15.0
