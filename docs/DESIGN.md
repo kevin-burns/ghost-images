@@ -46,6 +46,10 @@ Ghost's own Content and Admin APIs.
 | A picture chosen in Ghost's Unsplash picker is not copied: the post stores its images.unsplash.com address, 2000 pixels wide, with the credit as caption | `UnsplashImage.tsx` and `UnsplashPlugin.tsx` in the Ghost source | read 2027-01-01, not checked live |
 | Ollama's cloud models can be used through the Ollama on your own computer, so a local address does not mean that images stay there | docs.ollama.com/cloud | verified from docs 2027-01-01 |
 | Ollama's cloud models do not support structured outputs | same | verified from docs 2027-01-01 |
+| Ollama models differ in how far thinking can be turned down; `/api/show` lists the values. GLM 5.3 Flash has no off and uses `max` unless told otherwise | docs.ollama.com/capabilities/thinking, and `/api/show` | verified live 2027-01-01 |
+| Only Ollama's model list (`/api/tags`, `remote_host`) says that a model runs in the cloud; `/api/show` did not | Ollama 0.40 | verified live 2027-01-01 |
+| `reasoning_effort` takes other values on each Mistral model. `low` works on GLM 5.3 Flash, Mistral 5 Nano and Mistral Large 4; Mistral 5 Nano refuses `none`, `medium` and a `temperature` of 0 | docs.mistral.ai, Reasoning, and the API's answers | verified 2027-01-01; Large 4 from docs only |
+| Mistral takes images up to 20 MB, as PNG, JPEG, GIF or WebP | docs.mistral.ai, Known limitations | verified from docs 2027-01-01 |
 | Mistral's chat API takes images, as an address or as base64 | docs.mistral.ai, Vision | verified from docs 2027-01-01 |
 | `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
 | A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
@@ -158,8 +162,9 @@ The rest is a proposal.
   the computer. Ollama's cloud models count as cloud, even at a local address.
 - **The processed file is sent, not the original** (decided 2027-01-01). Ghost has removed its metadata,
   and up to 2000 pixels wide is enough to describe. This is an exception to the rule in item 1.
-- **Open**: which models to recommend. Judge a few, local and cloud, on the same 20 or so images, by
-  hand, with and without the post as context.
+- **Recommended models** (decided 2027-01-01 after a trial on 20 published images): GLM 5.3 Flash, on
+  Ollama's cloud or on Mistral, and Gemma 4 12B for images that must stay on one's own computer. Every
+  model made mistakes, so a person reviews each text.
 
 ## People, agents and automation
 
@@ -209,9 +214,10 @@ Checked on 2027-01-01 against Clean Architecture (Martin) and A Philosophy of So
 | `internal/audit` | the audit rules over library types, and the ports for asking whether an image loads and for comparing files | `library` |
 | `internal/change` | `plan` and `apply`, the kept copy, the conflict check; the write port | `library` |
 | `internal/ghost` | the Ghost adapter: API client, card markup, Lexical, URL layout | `library`, `change` |
-| `internal/index` | the SQLite adapter | `library` |
+| `internal/index` | the SQLite adapter | `library`, `suggest` |
 | `internal/webcheck` | asks any web server whether an image loads, how large it is and what is in it; separate from `ghost` because it follows redirects and must never hold a key | `audit` |
-| `internal/describe` | the model providers, behind a port owned by the feature that calls them | `library`, `audit` |
+| `internal/suggest` | which places to ask about, the question, the checks on an answer, the review list; the ports for models and for keeping suggestions | `library`, `audit` |
+| `internal/describe` | the model providers, Ollama and Mistral | `suggest` |
 | `internal/version` | the version set at build time | nothing |
 | `internal/web`, `internal/cli` | the two ways in; they translate and hold no rules | the use cases, never an adapter |
 | `main` | the only place that builds adapters and connects them | everything |

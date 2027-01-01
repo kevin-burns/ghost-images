@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kevin-burns/ghost-images/internal/audit"
+	"github.com/kevin-burns/ghost-images/internal/suggest"
 )
 
 // readTimeout is for a whole file, which can be a photo straight from a camera.
@@ -45,6 +46,29 @@ func (c *Checker) Digest(ctx context.Context, address string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// maxImage is Mistral's limit, and far more than an image that Ghost has processed.
+const maxImage = 20_000_000
+
+// Read implements suggest.Files. It returns only kinds of image that models can look at.
+func (c *Checker) Read(ctx context.Context, address string) (suggest.Image, error) {
+	var data []byte
+	err := asError(c.ask(ctx, http.MethodGet, address, readTimeout, func(res *http.Response) (err error) {
+		data, err = io.ReadAll(io.LimitReader(res.Body, maxImage+1))
+		return err
+	}))
+	if err != nil {
+		return suggest.Image{}, err
+	}
+	if len(data) > maxImage {
+		return suggest.Image{}, errors.New("the file is larger than 20 MB")
+	}
+	switch kind := http.DetectContentType(data); kind {
+	case "image/jpeg", "image/png", "image/webp", "image/gif":
+		return suggest.Image{Type: kind, Data: data}, nil
+	}
+	return suggest.Image{}, errors.New("only JPEG, PNG, WebP and GIF images can be described")
 }
 
 func asError(state audit.State, detail string) error {

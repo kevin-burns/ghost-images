@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/ghost-images/internal/suggest"
 	_ "modernc.org/sqlite" // the "sqlite" driver, without cgo
 )
 
@@ -64,12 +65,30 @@ CREATE VIRTUAL TABLE words USING fts5 (name, alt, caption, tokenize = 'unicode61
 `, `
 -- What the owner decided. Ghost does not know it, so a refresh must never delete from here.
 CREATE TABLE decorative (image INTEGER PRIMARY KEY REFERENCES images (id)) STRICT;
+`, `
+-- Also the owner's. There is no reference to documents, because a refresh replaces their rows.
+CREATE TABLE suggestions (
+	id       INTEGER PRIMARY KEY,
+	kind     TEXT NOT NULL,
+	document TEXT NOT NULL,
+	image    INTEGER NOT NULL REFERENCES images (id),
+	role     TEXT NOT NULL,
+	text     TEXT NOT NULL,
+	made_by  TEXT NOT NULL,
+	at       TEXT NOT NULL,
+	state    TEXT NOT NULL CHECK (state IN ('open', 'accepted', 'rejected')),
+	UNIQUE (kind, document, image, role)
+) STRICT;
+CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 `}
 
 // Index is an open index file.
 type Index struct{ db *sql.DB }
 
-var _ library.Index = (*Index)(nil)
+var (
+	_ library.Index = (*Index)(nil)
+	_ suggest.Store = (*Index)(nil)
+)
 
 // Open opens the index at path, and creates it and its directory if needed. Only the owner
 // can read what it creates, because an index holds the titles of drafts.
