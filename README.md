@@ -8,17 +8,55 @@ Ghost's Admin API can upload an image but has no endpoint to list them. `ghost-i
 the list by reading your posts and pages through Ghost's own APIs, so it is meant for Ghost(Pro)
 and self-hosted sites alike.
 
-**Status: in development. There is no release and no usable command yet.** The list below shows
-what exists in the code today.
+**Status: in development, no release yet.** You can build it from source and use the commands
+below. They only read your site. This list shows what exists today.
 
 - [x] Find the images in a post, from its HTML or from the editor's own format (Lexical)
 - [x] Read all posts and pages from a site, including feature images and social card images
 - [x] Local index: every image, where it is used, and refreshes that fetch only what changed
-- [ ] Commands to build the index and ask it questions
+- [x] Commands to build the index, list images and find where one is used
 - [ ] Search and duplicates
 - [ ] Audits: alt text, social cards, broken and external images
 - [ ] Local web app
 - [ ] Changes to a site: fill alt text, replace an image
+
+## Try it
+
+You need [Go](https://go.dev/dl/) and a key from Ghost Admin (see [What each key can
+read](#what-each-key-can-read)).
+
+```sh
+git clone https://github.com/kevin-burns/ghost-images.git
+cd ghost-images
+make build
+
+export GHOST_IMAGES_URL=https://blog.example
+export GHOST_IMAGES_KEY=...        # only refresh needs the key
+
+./ghost-images refresh
+./ghost-images images
+./ghost-images where-used harbour.jpg
+```
+
+`where-used` takes a file name or a full address, and shows each use with its alt text. The blog
+in this example is invented:
+
+```text
+https://blog.example/content/images/2026/10/harbour.jpg
+  A week on the north coast  feature image  no alt text
+  Twelve photos (draft)      in the text    alt: Fishing boats in a small harbour
+
+From 186 posts and pages, read 2027-01-01 16:39.
+```
+
+| command | what it does |
+|---|---|
+| `refresh` | reads the site and updates the local index; `--full` reads every post again |
+| `images` | lists the images and how often each is used; `--unused` lists those in no post or page |
+| `where-used <image>` | lists the posts and pages that use an image |
+
+Add `--json` to any of them for scripts. The exit code is 0 for success, 1 if the command failed
+and 2 if the command line was wrong.
 
 ## What counts as an image
 
@@ -65,17 +103,20 @@ giving you a list with gaps.
 
 What was read is kept in one SQLite file on your computer. Nothing is sent to any other service.
 The file holds the titles of your drafts, so on macOS and Linux it is created readable only by you.
+Each site has its own file, in `~/.local/share/ghost-images` (or under `XDG_DATA_HOME` if you set
+it), and in `%LOCALAPPDATA%\ghost-images` on Windows. Delete the file to start again.
 
 A refresh asks Ghost for the id and time of every post and page, fetches the ones whose time
 changed, and removes the ones that are gone. If anything fails on the way, the index stays as it
 was. Switching between a Content API key and an Admin API key reads everything again, because
 the two see different things.
 
-Two limits come from Ghost:
+Know these limits:
 
-- **Unused images** are the ones the index has seen in a post before and no longer finds in any.
-  Ghost does not list uploads, so an image that was already unused before the first refresh
-  cannot be found.
+- **"Unused" means in no post or page.** Tag images, author photos, the site logo and theme files
+  are not read, so check those before you delete anything.
+- **Only images the index has seen in a post can be found unused.** Ghost does not list uploads,
+  so an image that was already unused before the first refresh stays unknown.
 - A draft with no text can change without its time changing. A full refresh picks that up.
 
 ## Changes to your site

@@ -1,5 +1,95 @@
 // Command ghost-images is a command-line image library and audit for Ghost sites.
-// Placeholder until the package layout is decided (docs/DESIGN.md, last section).
 package main
 
-func main() {}
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/kevin-burns/ghost-images/internal/cli"
+	"github.com/kevin-burns/ghost-images/internal/ghost"
+	"github.com/kevin-burns/ghost-images/internal/index"
+	"github.com/kevin-burns/ghost-images/internal/library"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+// run connects the adapters. It is the only place that knows them all.
+func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	return cli.App{
+		Connect: func() (library.Source, error) {
+			text := getenv("GHOST_IMAGES_KEY")
+			if text == "" {
+				return nil, errors.New("set GHOST_IMAGES_KEY to a Ghost API key")
+			}
+			key, err := ghost.ParseKey(text)
+			if err != nil {
+				return nil, fmt.Errorf("GHOST_IMAGES_KEY: %w", err)
+			}
+			client, err := ghost.Connect(getenv("GHOST_IMAGES_URL"), key)
+			if err != nil {
+				return nil, fmt.Errorf("GHOST_IMAGES_URL: %w", err)
+			}
+			return client, nil
+		},
+		Open: func(ctx context.Context, create bool) (cli.Index, error) {
+			path, err := indexPath(getenv)
+			if err != nil {
+				return nil, err
+			}
+			if !create {
+				if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+					return nil, cli.ErrNoIndex
+				}
+			}
+			idx, err := index.Open(ctx, path)
+			if err != nil {
+				return nil, err
+			}
+			return idx, nil
+		},
+		Original: ghost.OriginalURL,
+		Now:      time.Now,
+		Stdout:   stdout,
+		Stderr:   stderr,
+	}.Run(ctx, args)
+}
+
+var notInFileName = regexp.MustCompile(`[^a-z0-9.-]+`)
+
+// indexPath is one file for each site. Two addresses that give the same name are still told
+// apart, because the index records its site and refuses another.
+func indexPath(getenv func(string) string) (string, error) {
+	site, err := url.Parse(strings.TrimSpace(getenv("GHOST_IMAGES_URL")))
+	if err != nil || site.Host == "" {
+		return "", errors.New("set GHOST_IMAGES_URL to the address of your site, for example https://blog.example")
+	}
+	dir := getenv("XDG_DATA_HOME")
+	if runtime.GOOS == "windows" {
+		dir = getenv("LOCALAPPDATA")
+	}
+	if !filepath.IsAbs(dir) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find a place for the index: %w", err)
+		}
+		dir = filepath.Join(home, ".local", "share")
+	}
+	name := notInFileName.ReplaceAllString(strings.ToLower(site.Host+strings.TrimRight(site.Path, "/")), "_")
+	return filepath.Join(dir, "ghost-images", name+".db"), nil
+}
