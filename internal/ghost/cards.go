@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -28,6 +30,7 @@ type spot struct {
 	from, to int
 	encode   func(string) string
 	text     string // what to write there, once chosen
+	markdown bool   // the text of a Markdown image, which is written as it is
 }
 
 // cardImage is an image in a card whose alt text can be changed.
@@ -294,21 +297,39 @@ func escapeAttr(s string, quote byte) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\n", "&#10;", "\r", "&#13;", q, ref).Replace(s)
 }
 
-// escapeMarkdown writes s as the text between the brackets of an image.
-func escapeMarkdown(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r == '\n' || r == '\r':
-			b.WriteString("&#" + strconv.Itoa(int(r)) + ";")
-			continue
-		case strings.ContainsRune("\\[]*_`<>&~|=^", r):
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
+var errMarkdown = errors.New("part of this text would be read as formatting by Markdown; change the text, or the image in the editor")
+
+var entity = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);`)
+
+// plainInMarkdown says whether both renderers read s between the brackets of an image as it is.
+// Nothing can be escaped there: Ghost's renderer, markdown-it, drops an escaped character and an
+// entity from an alt text.
+func plainInMarkdown(s string) bool {
+	if strings.ContainsAny(s, "\\`*[]~^|<\n\r") || strings.Contains(s, "==") {
+		return false
 	}
-	return b.String()
+	// An underscore is only text inside a word.
+	runes := []rune(s)
+	word := func(i int) bool {
+		return i >= 0 && i < len(runes) && (unicode.IsLetter(runes[i]) || unicode.IsNumber(runes[i]))
+	}
+	for i, r := range runes {
+		if r == '_' && (!word(i-1) || !word(i+1)) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(entity.FindAllString(s, -1), func(e string) bool { return html.UnescapeString(e) != e })
 }
+
+// inTable writes a tag of a Markdown card so that it can stand in a table: Ghost's Markdown has
+// them, and there a | ends a cell.
+func inTable(s spot) spot {
+	encode := s.encode
+	s.encode = func(t string) string { return strings.ReplaceAll(encode(t), "|", "&#124;") }
+	return s
+}
+
+func asItIs(s string) string { return s }
 
 // maxLabel is over the longest text Markdown allows between brackets.
 const maxLabel = 1000
@@ -343,7 +364,7 @@ func markdownSpots(src string) [][]spot {
 			var group []spot
 			for i := from; i+1 < len(src) && i-from <= maxLabel; i++ {
 				if src[i] == ']' && src[i+1] == '(' {
-					group = append(group, spot{from: from, to: i, encode: escapeMarkdown})
+					group = append(group, spot{from: from, to: i, encode: asItIs, markdown: true})
 				}
 			}
 			out = append(out, group)
@@ -360,7 +381,7 @@ func markdownSpots(src string) [][]spot {
 	for _, r := range raw {
 		for _, s := range tagSpots(src[r.Start:r.Stop]) {
 			s.from, s.to = s.from+r.Start, s.to+r.Start
-			out = append(out, []spot{s})
+			out = append(out, []spot{inTable(s)})
 		}
 	}
 	return out

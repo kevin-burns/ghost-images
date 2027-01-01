@@ -150,8 +150,8 @@ func (a App) undo(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	// The owner allowed the write, so taking it back may change a card.
-	o := writeOptions{*yes, *asJSON, true}
+	// The lock is checked now. Whether cards may change is what the write's record says.
+	o := writeOptions{yes: *yes, json: *asJSON}
 	writer, src, err := a.writes(o)
 	if err != nil {
 		return err
@@ -160,6 +160,12 @@ func (a App) undo(ctx context.Context, args []string) error {
 		records, err := idx.Records(ctx)
 		if err != nil {
 			return err
+		}
+		if i := slices.IndexFunc(records, func(r change.Record) bool { return r.ID == id }); i >= 0 && records[i].Cards {
+			o.cards = true
+			if writer, err = a.Editor(true); err != nil {
+				return err
+			}
 		}
 		p, err := change.PlanUndo(ctx, writer, change.Record{ID: id}, records)
 		if err != nil {
@@ -171,8 +177,9 @@ func (a App) undo(ctx context.Context, args []string) error {
 			if wasUndo {
 				return nil
 			}
+			// Also where the outcome is not known: the text may be gone from the site.
 			var back []suggest.Place
-			for _, w := range res.Written {
+			for _, w := range slices.Concat(res.Written, res.Unknown) {
 				for _, e := range w.Edits {
 					back = append(back, suggest.Place{Document: w.Document.Ref(), Image: e.Image, Role: e.Role})
 				}
@@ -210,7 +217,7 @@ func (a App) write(ctx context.Context, idx Index, src library.Source, writer ch
 	}.Apply(ctx, plans)
 
 	var afterErr, printErr error
-	if after != nil && len(res.Written) > 0 {
+	if after != nil && len(res.Written)+len(res.Unknown) > 0 {
 		afterErr = after(res)
 	}
 	switch {
@@ -297,17 +304,12 @@ func (a App) history(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		undoneBy := map[int64]int64{}
-		for _, r := range records {
-			if r.Undoes != 0 && r.State == change.Done {
-				undoneBy[r.Undoes] = r.ID
-			}
-		}
+		undone := change.TakenBack(records)
 		slices.Reverse(records)
 		if *asJSON {
 			out := []recordJSON{}
 			for _, r := range records {
-				out = append(out, recordJSON{r.ID, r.At, toChangedJSON(r.Document), len(r.Edits), string(r.State), r.Undoes, undoneBy[r.ID]})
+				out = append(out, recordJSON{r.ID, r.At, toChangedJSON(r.Document), r.Places, string(r.State), r.Undoes, undone[r.ID].By, undone[r.ID].Partly})
 			}
 			return a.json(struct {
 				Writes []recordJSON `json:"writes"`
@@ -322,10 +324,13 @@ func (a App) history(ctx context.Context, args []string) error {
 			if r.Undoes != 0 {
 				state += fmt.Sprintf(", undoes %d", r.Undoes)
 			}
-			if by := undoneBy[r.ID]; by != 0 {
-				state += fmt.Sprintf(", undone by %d", by)
+			switch u := undone[r.ID]; {
+			case u.Partly:
+				state += fmt.Sprintf(", partly undone by %d", u.By)
+			case u.By != 0:
+				state += fmt.Sprintf(", undone by %d", u.By)
 			}
-			fmt.Fprintf(&b, "%d  %s  %s\n   %s, %s\n", r.ID, r.At.Local().Format("2006-01-02 15:04"), title(r.Document), altTexts(len(r.Edits)), state)
+			fmt.Fprintf(&b, "%d  %s  %s\n   %s, %s\n", r.ID, r.At.Local().Format("2006-01-02 15:04"), title(r.Document), altTexts(r.Places), state)
 		}
 		if len(records) == 0 {
 			b.WriteString("Nothing has been written to your site.\n")
@@ -334,11 +339,34 @@ func (a App) history(ctx context.Context, args []string) error {
 	})
 }
 
+// altCount counts the alt texts that the edits change in a post.
+func altCount(post change.Post, edits []change.Edit) int {
+	n := 0
+	for _, e := range edits {
+		all, _ := post.Places(e)
+		n += all
+	}
+	return n
+}
+
+// placesNote says where an edit changes more than one alt text, or one in a card.
+func placesNote(post change.Post, e change.Edit) string {
+	switch all, inCards := post.Places(e); {
+	case all > 1 && inCards > 0:
+		return fmt.Sprintf(" (%d places, %d in a card)", all, inCards)
+	case all > 1:
+		return fmt.Sprintf(" (%d places)", all)
+	case inCards > 0:
+		return " (in a card)"
+	}
+	return ""
+}
+
 // count returns the number of alt texts to change, and of the posts that hold them.
 func count(plans []change.PostPlan) (alts, posts int) {
 	for _, p := range plans {
 		if len(p.Edits) > 0 {
-			alts += len(p.Edits)
+			alts += altCount(p.Post, p.Edits)
 			posts++
 		}
 	}
@@ -368,7 +396,7 @@ func writePlan(b *strings.Builder, plans []change.PostPlan, cards bool) {
 		}
 		fmt.Fprintf(b, "%s\n", title(p.Post.Document))
 		for _, e := range p.Edits {
-			fmt.Fprintf(b, "  %s, %s\n", roleName(e.Role), fileName(e.Image))
+			fmt.Fprintf(b, "  %s, %s%s\n", roleName(e.Role), fileName(e.Image), placesNote(p.Post, e))
 			if e.Old != "" {
 				fmt.Fprintf(b, "    old: %s\n", clean(e.Old))
 			}
@@ -387,7 +415,12 @@ func writePlan(b *strings.Builder, plans []change.PostPlan, cards bool) {
 		for _, l := range p.Left {
 			if l.InCard {
 				n++
-				fmt.Fprintf(&inCard, "  %s: %s, %s\n", title(p.Post.Document), roleName(l.Use.Role), fileName(l.Use.URL))
+				fmt.Fprintf(&inCard, "  %s: %s, %s", title(p.Post.Document), roleName(l.Use.Role), fileName(l.Use.URL))
+				// With permission, why differs from the general warning above the list.
+				if cards {
+					fmt.Fprintf(&inCard, ": %s", clean(l.Reason))
+				}
+				inCard.WriteString("\n")
 				continue
 			}
 			fmt.Fprintf(&left, "  %s: %s, %s: %s\n", title(p.Post.Document), roleName(l.Use.Role), fileName(l.Use.URL), clean(l.Reason))
@@ -403,11 +436,11 @@ func writePlan(b *strings.Builder, plans []change.PostPlan, cards bool) {
 	if n > 1 {
 		images = fmt.Sprintf("%d images in HTML or Markdown cards are", n)
 	}
-	why := "Changing an alt text there means changing text inside your post.\n--cards allows it, and changes only the alt text."
-	if cards {
-		why = "The alt text cannot be safely changed inside the card, so change it in the editor."
+	why := ""
+	if !cards {
+		why = "Changing an alt text there means changing text inside your post.\n--cards allows it, and changes only the alt text.\n"
 	}
-	fmt.Fprintf(b, "WARNING: %s left alone.\n%s\n%s\n", images, why, inCard.String())
+	fmt.Fprintf(b, "WARNING: %s left alone.\n%s%s\n", images, why, inCard.String())
 }
 
 func fileName(imageURL string) string { return clean(library.FileName(imageURL)) }
@@ -415,14 +448,14 @@ func fileName(imageURL string) string { return clean(library.FileName(imageURL))
 // resultText says what a run did. What the plan left out has been printed before.
 func resultText(res change.Result) string {
 	var b strings.Builder
-	line := func(d library.Document, edits []change.Edit) string {
-		return fmt.Sprintf("%s, %s", title(d), altTexts(len(edits)))
+	line := func(d library.Document, post change.Post, edits []change.Edit) string {
+		return fmt.Sprintf("%s, %s", title(d), altTexts(altCount(post, edits)))
 	}
 	switch {
 	case len(res.Written) > 0:
 		b.WriteString("Written:\n")
 		for _, w := range res.Written {
-			fmt.Fprintf(&b, "  write %d: %s\n", w.Record, line(w.Document, w.Edits))
+			fmt.Fprintf(&b, "  write %d: %s\n", w.Record, line(w.Document, w.Post, w.Edits))
 		}
 		b.WriteString("To take a write back: ghost-images undo <n>\n")
 	case len(res.Unknown) == 0:
@@ -431,19 +464,19 @@ func resultText(res change.Result) string {
 	if len(res.Left) > 0 {
 		b.WriteString("Left out:\n")
 		for _, s := range res.Left {
-			fmt.Fprintf(&b, "  %s: %s\n", line(s.Document, s.Edits), clean(s.Reason))
+			fmt.Fprintf(&b, "  %s: %s\n", line(s.Document, s.Post, s.Edits), clean(s.Reason))
 		}
 	}
 	if len(res.Unknown) > 0 {
 		b.WriteString("Outcome not known, so look at the post:\n")
 		for _, w := range res.Unknown {
-			fmt.Fprintf(&b, "  write %d: %s. The copy from before: ghost-images history copy %d\n", w.Record, line(w.Document, w.Edits), w.Record)
+			fmt.Fprintf(&b, "  write %d: %s. The copy from before: ghost-images history copy %d\n", w.Record, line(w.Document, w.Post, w.Edits), w.Record)
 		}
 	}
 	if len(res.NotReached) > 0 {
 		b.WriteString("Not reached:\n")
 		for _, p := range res.NotReached {
-			fmt.Fprintf(&b, "  %s\n", line(p.Post.Document, p.Edits))
+			fmt.Fprintf(&b, "  %s\n", line(p.Post.Document, p.Post, p.Edits))
 		}
 	}
 	return b.String()
@@ -467,12 +500,16 @@ type editJSON struct {
 	Role  string `json:"role"`
 	Old   string `json:"old"`
 	New   string `json:"new"`
+	// Places is how many alt texts the edit changes, and InCards how many of them are in cards.
+	Places  int `json:"places"`
+	InCards int `json:"in_cards"`
 }
 
-func toEditsJSON(edits []change.Edit) []editJSON {
+func toEditsJSON(post change.Post, edits []change.Edit) []editJSON {
 	out := []editJSON{}
 	for _, e := range edits {
-		out = append(out, editJSON{e.Image, string(e.Role), e.Old, e.New})
+		all, inCards := post.Places(e)
+		out = append(out, editJSON{e.Image, string(e.Role), e.Old, e.New, all, inCards})
 	}
 	return out
 }
@@ -487,7 +524,7 @@ func toPostsJSON(plans []change.PostPlan) []postJSON {
 	out := []postJSON{}
 	for _, p := range plans {
 		if len(p.Edits) > 0 {
-			out = append(out, postJSON{toChangedJSON(p.Post.Document), toEditsJSON(p.Edits)})
+			out = append(out, postJSON{toChangedJSON(p.Post.Document), toEditsJSON(p.Post, p.Edits)})
 		}
 	}
 	return out
@@ -522,7 +559,7 @@ type writtenJSON struct {
 func toWrittenJSON(written []change.Written) []writtenJSON {
 	out := []writtenJSON{}
 	for _, w := range written {
-		out = append(out, writtenJSON{w.Record, toChangedJSON(w.Document), toEditsJSON(w.Edits)})
+		out = append(out, writtenJSON{w.Record, toChangedJSON(w.Document), toEditsJSON(w.Post, w.Edits)})
 	}
 	return out
 }
@@ -553,4 +590,6 @@ type recordJSON struct {
 	State    string      `json:"state"`
 	Undoes   int64       `json:"undoes,omitempty"`
 	UndoneBy int64       `json:"undone_by,omitempty"`
+	// PartlyUndone is set if some of what UndoneBy took back from is still in place.
+	PartlyUndone bool `json:"partly_undone,omitempty"`
 }

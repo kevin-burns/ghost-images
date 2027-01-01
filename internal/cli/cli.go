@@ -123,7 +123,8 @@ func (a App) Run(ctx context.Context, args []string) int {
 	if err == nil {
 		return 0
 	}
-	_, _ = fmt.Fprintf(a.Stderr, "ghost-images: %s\n", clean(err.Error()))
+	// Joined errors come one to a line. They are read as one sentence.
+	_, _ = fmt.Fprintf(a.Stderr, "ghost-images: %s\n", clean(strings.ReplaceAll(err.Error(), "\n", "; ")))
 	if _, ok := errors.AsType[mistake](err); ok {
 		_, _ = fmt.Fprint(a.Stderr, "\n", usage)
 		return 2

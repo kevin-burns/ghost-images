@@ -3,6 +3,7 @@ package change
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -151,7 +152,7 @@ func TestApply(t *testing.T) {
 		ID:       1,
 		Document: library.Document{ID: "1", Kind: library.KindPost, Title: "T1", URL: "u1", Status: "draft"},
 		Edits:    []Edit{edit("a", "", "A"), {"b", feature, "", "B"}},
-		At:       t0, State: Done,
+		At:       t0, State: Done, Places: 3,
 	}
 	if !reflect.DeepEqual(w.records[0], want) || w.copies[0] != "raw 1" || w.records[1].Document.Kind != library.KindPage {
 		t.Errorf("records %+v, copies %v", w.records, w.copies)
@@ -204,6 +205,7 @@ func TestApplyLeavesOut(t *testing.T) {
 // Each of these ends the run at the first post.
 func TestApplyStops(t *testing.T) {
 	down := errors.New("no answer")
+	refused := fmt.Errorf("%w: %w", ErrRefused, down)
 	for _, tt := range []struct {
 		name    string
 		change  func(*world)
@@ -216,7 +218,10 @@ func TestApplyStops(t *testing.T) {
 	}{
 		{"the first read fails", func(w *world) { w.readErr[1] = down }, nil, nil, 0, 0, []string{"1", "2"}, "no answer"},
 		{"the copy cannot be kept", func(w *world) { w.beginErr = down }, nil, nil, 0, 0, []string{"1", "2"}, "nothing was written"},
-		{"the write fails", func(w *world) { w.writeErr = down }, []State{Failed}, nil, 1, 0, []string{"2"}, "no answer"},
+		{"the write is refused", func(w *world) { w.writeErr = refused }, []State{Failed}, nil, 1, 0, []string{"2"}, "no answer"},
+		{"refused, and the post cannot be read", func(w *world) { w.writeErr, w.readErr[2] = refused, down }, []State{Failed}, nil, 1, 0, []string{"2"}, "no answer"},
+		// Ghost may finish later, so the old text does not prove that nothing was written.
+		{"the write fails", func(w *world) { w.writeErr = down }, []State{Started}, nil, 0, 1, []string{"2"}, "no answer\nthe outcome is not known"},
 		{"the write is made and the answer lost", func(w *world) { w.writeErr, w.lost = down, true }, []State{Done}, []string{"1"}, 0, 0, []string{"2"}, "no answer"},
 		{"the outcome cannot be read", func(w *world) { w.writeErr, w.readErr[2] = down, down }, []State{Started}, nil, 0, 1, []string{"2"}, "not known"},
 		{"the outcome cannot be told", func(w *world) {
@@ -224,7 +229,7 @@ func TestApplyStops(t *testing.T) {
 			w.spoil = func(p *Post) { *p = post("1", use("a", "something else", content)) }
 		}, []State{Started}, nil, 0, 1, []string{"2"}, "not known"},
 		{"the outcome cannot be recorded", func(w *world) { w.finishErr = down }, []State{Started}, []string{"1"}, 0, 0, []string{"2"}, "record write 1 as done"},
-		{"a failure cannot be recorded", func(w *world) { w.writeErr, w.finishErr = down, down }, []State{Started}, nil, 1, 0, []string{"2"}, "record write 1 as failed"},
+		{"a failure cannot be recorded", func(w *world) { w.writeErr, w.finishErr = refused, down }, []State{Started}, nil, 1, 0, []string{"2"}, "record write 1 as failed"},
 		{"another image changed", func(w *world) {
 			w.spoil = func(p *Post) { p.Images[1].Alt = "gone wrong" }
 		}, []State{Done}, []string{"1"}, 0, 0, []string{"2"}, "did not show just the new alt texts"},
@@ -233,7 +238,7 @@ func TestApplyStops(t *testing.T) {
 		}, []State{Done}, []string{"1"}, 0, 0, []string{"2"}, "did not show just"},
 		{"the answer is without the new text", func(w *world) {
 			w.spoil = func(p *Post) { p.Images[0].Alt, p.Editable[0].Alt = "", "" }
-		}, []State{Failed}, nil, 1, 0, []string{"2"}, "did not show just"},
+		}, []State{Started}, nil, 0, 1, []string{"2"}, "did not show just"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w, plans := twoPosts(t)
@@ -299,5 +304,29 @@ func TestUndoAndUndoAgain(t *testing.T) {
 	undo(2)
 	if alt() != "A" || w.records[2].Undoes != 2 {
 		t.Errorf("alt %q, record %+v", alt(), w.records[2])
+	}
+}
+
+func TestApplyRecordsWhetherCardsWereAllowed(t *testing.T) {
+	for _, cards := range []bool{false, true} {
+		one := post("1", missing)
+		one.Cards = cards
+		w := newWorld(one)
+		plans, err := Plan(t.Context(), w, []Wish{wish(one, missing, "A")}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := w.run().Apply(t.Context(), plans)
+		if err != nil || w.records[0].Cards != cards || !reflect.DeepEqual(res.Written[0].Post.Editable, one.Editable) {
+			t.Fatalf("cards %v: %+v %+v, %v", cards, res, w.records, err)
+		}
+		// The record of the undo keeps what the write was allowed, whatever the reader was.
+		p, err := PlanUndo(t.Context(), w, w.records[0], w.records)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.run().Apply(t.Context(), []PostPlan{p}); err != nil || w.records[1].Cards != cards {
+			t.Errorf("cards %v: undo %+v, %v", cards, w.records[1], err)
+		}
 	}
 }

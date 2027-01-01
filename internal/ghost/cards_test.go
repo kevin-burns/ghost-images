@@ -120,8 +120,9 @@ func TestHTMLCardAltForms(t *testing.T) {
 }
 
 func TestMarkdownCardAltForms(t *testing.T) {
-	const text = "N \"q\" [x] \\ *s* _u_ `c` <b> &amp; é\nz"
-	const md = "N \"q\" \\[x\\] \\\\ \\*s\\* \\_u\\_ \\`c\\` \\<b\\> \\&amp; é&#10;z"
+	// Written as it is: Ghost's Markdown drops a character that is written as an escape.
+	const md = `N "q" (x) & é > 'r' a_b #1`
+	const text = md
 	tests := []struct{ name, card, old, was, now string }{
 		{"inline", `![{}](` + a + `)`, "old", "old", md},
 		{"title, in a link", `[![{}](` + a + ` "T ](")](https://x.example)`, "old", "old", md},
@@ -131,8 +132,8 @@ func TestMarkdownCardAltForms(t *testing.T) {
 		{"code is not an image", "`![old](" + a + ")`\n\n```\n![old](" + a + ")\n```\n\n    ![old](" + a + ")\n\n![{}](" + a + ")", "old", "old", md},
 		{"two equal, Windows lines", "# H\r\n\r\n![{}](" + a + ")\r\ntext ![{}](" + a + ")\r\n", "old", "old", md},
 		{"relative, in a quote and a list", "> - ![{}](/content/images/2026/10/a.jpg)", "old", "old", md},
-		{"raw inline tag", `x <img src="` + a + `" alt="{}"> y`, "old", "old", `N &quot;q&quot; [x] \ *s* _u_ ` + "`c`" + ` &lt;b&gt; &amp;amp; é&#10;z`},
-		{"raw block", "<div>\n<!-- <img src=\"" + a + "\" alt=\"old\"> -->\n<img src='" + a + "' alt='{}'>\n</div>\n", "old", "old", `N "q" [x] \ *s* _u_ ` + "`c`" + ` &lt;b&gt; &amp;amp; é&#10;z`},
+		{"raw inline tag", `x <img src="` + a + `" alt="{}"> y`, "old", "old", `N &quot;q&quot; (x) &amp; é &gt; 'r' a_b #1`},
+		{"raw block", "<div>\n<!-- <img src=\"" + a + "\" alt=\"old\"> -->\n<img src='" + a + "' alt='{}'>\n</div>\n", "old", "old", `N "q" (x) &amp; é &gt; &#39;r&#39; a_b #1`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,18 +152,18 @@ func TestMarkdownCardAltForms(t *testing.T) {
 func TestWritingTheOldTextBackRestoresTheCard(t *testing.T) {
 	for kind, card := range map[string]string{
 		"html":     `<img src="` + a + `" alt="A &amp; &quot;B&quot;"><img alt='c' src="` + b + `">`,
-		"markdown": `![A \[1\] \* B](` + a + `) <img src="` + b + `" alt="c">`,
+		"markdown": `![A (1) + B](` + a + `) <img src="` + b + `" alt="c">`,
 	} {
 		p, _ := readCards(t, cardPost(rendered(t, kind, card), cardNode(kind, card)), true)
 		if len(p.Editable) != 2 {
 			t.Fatalf("%s: %+v", kind, p.Editable)
 		}
 		for _, u := range p.Editable {
-			changed, err := rewrite(t, kind, card, u.URL, u.Alt, `other "text" & [more]`)
+			changed, err := rewrite(t, kind, card, u.URL, u.Alt, `other "text" & more`)
 			if err != nil {
 				t.Fatal(err)
 			}
-			back, err := rewrite(t, kind, changed, u.URL, `other "text" & [more]`, u.Alt)
+			back, err := rewrite(t, kind, changed, u.URL, `other "text" & more`, u.Alt)
 			if err != nil || back != card {
 				t.Errorf("%s: %v\ngot  %q\nwant %q", kind, err, back, card)
 			}
@@ -350,4 +351,69 @@ func FuzzMarkdownCard(f *testing.F) {
 		f.Add(s, "N *s* _u_ `c` [x] <&> \\ !\n# h")
 	}
 	f.Fuzz(func(t *testing.T, card, text string) { fuzzCard(t, "markdown", card, text) })
+}
+
+// What Ghost's Markdown would read as formatting, or drop, is not written into a Markdown image.
+func TestTextsAMarkdownImageCannotTake(t *testing.T) {
+	card := `![old](` + a + `)`
+	for _, text := range []string{
+		`a \ b`, "a `b`", "*a*", "[a]", "a]", "a ~b~", "a^b^", "a | b", "a <b>", "a\nb", "a\rb", "a ==b==",
+		"_a_", "a _b", "a_ b", "_", "snake__case", "a &amp; b", "a &#42; b", "a &#x2A; b", "&copy;",
+	} {
+		if got, err := rewrite(t, "markdown", card, a, "old", text); err == nil || !strings.Contains(err.Error(), "would be read as formatting by Markdown") {
+			t.Errorf("%q: got %q, %v", text, got, err)
+		}
+	}
+	for _, text := range []string{`A "quoted" word (and more)`, "IMG_4032 and max_line_length", "R&D; 5 > 4 & 3 = 3!", "AT&T", "a & b;", "é_é #1 +2"} {
+		got, err := rewrite(t, "markdown", card, a, "old", text)
+		if want := "![" + text + "](" + a + ")"; err != nil || got != want {
+			t.Errorf("%q: got %q, %v", text, got, err)
+		}
+	}
+	// In a tag inside a Markdown card a | would end a cell of a table. An HTML card has no tables.
+	tag := `<img src="` + a + `" alt="old">`
+	for kind, want := range map[string]string{"markdown": `a &#124; b`, "html": `a | b`} {
+		got, err := rewrite(t, kind, tag, a, "old", "a | b")
+		if want := strings.Replace(tag, "old", want, 1); err != nil || got != want {
+			t.Errorf("%s: got %q, %v", kind, got, err)
+		}
+	}
+}
+
+func TestCheckSaysWhatWriteWouldRefuseAndSendsNothing(t *testing.T) {
+	md := `![old](` + a + `)`
+	s := newSite(t, "posts", cardPost(img("b.jpg", "old")+rendered(t, "markdown", md), img("b.jpg", "old"), cardNode("markdown", md), img("a.jpg", "old")))
+	e := editor(t, s.url, true)
+	p, err := e.Read(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Check(p, inText("b.jpg", "old", "*new*")); err != nil {
+		t.Errorf("an image block takes any text: %v", err)
+	}
+	// The edit covers the Markdown card and a block, so all of it is refused.
+	for _, edit := range []change.Edit{inText("a.jpg", "old", "*new*"), inText("a.jpg", "gone", "new")} {
+		if err := e.Check(p, edit); err == nil {
+			t.Errorf("%+v: no error", edit)
+		}
+	}
+	if len(s.puts) != 0 {
+		t.Errorf("sent %v", s.puts)
+	}
+}
+
+func TestReadSaysWhichUsesAreInCards(t *testing.T) {
+	md := `![old](` + a + `)`
+	post := cardPost(img("a.jpg", "old")+rendered(t, "markdown", md), img("a.jpg", "old"), cardNode("markdown", md))
+	use := library.ImageUse{URL: a, Alt: "old", Role: library.RoleContent}
+	for _, cards := range []bool{false, true} {
+		p, _ := readCards(t, post, cards)
+		want := []library.ImageUse(nil)
+		if cards {
+			want = []library.ImageUse{use}
+		}
+		if p.Cards != cards || !slices.Equal(p.InCards, want) {
+			t.Errorf("cards %v: %v %+v", cards, p.Cards, p.InCards)
+		}
+	}
 }

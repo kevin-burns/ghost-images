@@ -34,7 +34,7 @@ func TestHistorySurvivesARefreshAndClosing(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	one, two := record(1), record(2)
-	two.Undoes = 1
+	two.Undoes, two.Cards, two.Places = 1, true, 3
 	// The ID given is ignored. The copy is kept byte for byte.
 	copied := []byte("{\"x\":\"\x00\xff\"}\n")
 	for i, r := range []change.Record{one, two} {

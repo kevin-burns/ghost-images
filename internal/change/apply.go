@@ -24,6 +24,8 @@ type Written struct {
 	Record   int64
 	Document library.Document
 	Edits    []Edit
+	// Post is the document as it was just before the write.
+	Post Post
 }
 
 // Skipped is a post or page that a run did not change.
@@ -31,6 +33,8 @@ type Skipped struct {
 	Document library.Document
 	Edits    []Edit
 	Reason   string
+	// Post is the document as it was for the plan.
+	Post Post
 }
 
 // Result says what Apply did.
@@ -80,7 +84,7 @@ func (r Run) Apply(ctx context.Context, plans []PostPlan) (Result, error) {
 // post changes one document. reached says that it has a place in the result or in the history.
 func (r Run) post(ctx context.Context, p PostPlan, res *Result) (reached bool, err error) {
 	leave := func(reason string) {
-		res.Left = append(res.Left, Skipped{p.Post.Document, p.Edits, reason})
+		res.Left = append(res.Left, Skipped{Document: p.Post.Document, Edits: p.Edits, Reason: reason, Post: p.Post})
 	}
 	now, err := r.Writer.Read(ctx, p.Post.Ref())
 	if errors.Is(err, ErrGone) {
@@ -95,13 +99,18 @@ func (r Run) post(ctx context.Context, p PostPlan, res *Result) (reached bool, e
 		return true, nil
 	}
 	doc := library.Document{ID: now.ID, Kind: now.Kind, Title: now.Title, URL: now.URL, Status: now.Status}
-	id, err := r.History.Begin(ctx, Record{Document: doc, Edits: p.Edits, At: r.Now(), State: Started, Undoes: p.Undoes}, now.Raw)
+	places := 0
+	for _, e := range p.Edits {
+		all, _ := now.Places(e)
+		places += all
+	}
+	id, err := r.History.Begin(ctx, Record{Document: doc, Edits: p.Edits, At: r.Now(), State: Started, Undoes: p.Undoes, Cards: p.Cards, Places: places}, now.Raw)
 	if err != nil {
 		return false, fmt.Errorf("keep the copy, so nothing was written: %w", err)
 	}
 
 	// From here the history has to learn what happened, so cancelling waits.
-	written := Written{id, doc, p.Edits}
+	written := Written{Record: id, Document: doc, Edits: p.Edits, Post: now}
 	after, err := bounded(ctx, func(ctx context.Context) (Post, error) { return r.Writer.Write(ctx, now, p.Edits) })
 	switch {
 	case errors.Is(err, ErrConflict):
@@ -116,13 +125,14 @@ func (r Run) post(ctx context.Context, p PostPlan, res *Result) (reached bool, e
 		err = fmt.Errorf("write %d: %w", id, err)
 	}
 
-	// Something went wrong. Only the site knows how far the write got.
+	// Something went wrong. The new texts on the site show that the write was made. Old ones do
+	// not show the opposite, because the site may finish later: only a refusal does.
 	again, readErr := bounded(ctx, func(ctx context.Context) (Post, error) { return r.Writer.Read(ctx, now.Ref()) })
 	switch {
 	case readErr == nil && inPlace(now, again, p.Edits):
 		res.Written = append(res.Written, written)
 		return true, errors.Join(err, r.finish(ctx, id, Done))
-	case readErr == nil && asPlanned(now, again, p.Edits):
+	case errors.Is(err, ErrRefused):
 		leave("the write failed")
 		return true, errors.Join(err, r.finish(ctx, id, Failed))
 	}

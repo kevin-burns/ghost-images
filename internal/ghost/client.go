@@ -249,7 +249,7 @@ func (c *Client) send(ctx context.Context, method, resource string, q url.Values
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+"/ghost/api/"+api+"/"+resource+"/?"+q.Encode(), bytes.NewReader(data))
 	if err != nil {
-		return nil, errors.New("the site address cannot be used in a request")
+		return nil, refused{errors.New("the site address cannot be used in a request")}
 	}
 	req.Header.Set("Accept-Version", "v5.0")
 	req.Header.Set("User-Agent", "ghost-images")

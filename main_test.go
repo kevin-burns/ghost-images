@@ -53,6 +53,8 @@ type blog struct {
 	failPut      string
 	lost, noList bool
 	failed       bool
+	// broken has the failing write answered with a server error, while the post can still be read.
+	broken bool
 	// race has the post saved by someone else just before a change arrives.
 	race bool
 }

@@ -21,7 +21,8 @@ type Wish struct {
 type Left struct {
 	Use    library.ImageUse
 	Reason string
-	// InCard is set if the image is in an HTML or Markdown card and was not allowed to change.
+	// InCard is set if the image is left alone because of an HTML or Markdown card: changing
+	// cards was not allowed, or the place of its alt text in the card cannot be told apart.
 	InCard bool
 }
 
@@ -34,10 +35,13 @@ type PostPlan struct {
 	Left  []Left
 	// Undoes is the record that these edits take back, or 0.
 	Undoes int64
+	// Cards is set if the edits may change cards.
+	Cards bool
 }
 
 // Plan reads each document once and says what would change. The posts are in the order of the
-// wishes. A weak alt text is only replaced if replace is set.
+// wishes. A weak alt text is only replaced if replace is set. A use in a card that stays as it
+// is gets a Left of its own, also if other uses of the image are changed.
 //
 // An edit is found again only by its image, role and text. So that every write can be taken back
 // exactly, no edit gives a text that the image has already in that post and role, and no two edits
@@ -59,7 +63,7 @@ func Plan(ctx context.Context, r Reader, wishes []Wish, replace bool) ([]PostPla
 		if err != nil && !gone {
 			return nil, fmt.Errorf("read %s %q: %w", ref.Kind, byRef[ref][0].Placement.Document.Title, err)
 		}
-		p := PostPlan{Post: post}
+		p := PostPlan{Post: post, Cards: post.Cards}
 		if gone {
 			p.Post = Post{Document: byRef[ref][0].Placement.Document}
 			p.Post.Images = nil
@@ -84,8 +88,7 @@ func Plan(ctx context.Context, r Reader, wishes []Wish, replace bool) ([]PostPla
 			case !post.UpdatedAt.Equal(w.Placement.Document.UpdatedAt):
 				reason = fmt.Sprintf("the %s has changed since the last refresh; run refresh first", ref.Kind)
 			case uses(post.Editable, e.Image, e.Role, e.Old) == 0 && uses(post.Images, e.Image, e.Role, e.Old) > 0:
-				reason = "the image is in an HTML or Markdown card, where its alt text is part of your own text"
-				inCard = true
+				reason, inCard = cardReason(post.Cards), true
 			case uses(post.Editable, e.Image, e.Role, e.Old) == 0:
 				reason = "the image no longer has the alt text that it had"
 			case e.Old != "" && !replace:
@@ -95,7 +98,10 @@ func Plan(ctx context.Context, r Reader, wishes []Wish, replace bool) ([]PostPla
 			case e.New == e.Old:
 				reason = "the image has this alt text already"
 			default:
-				reason = p.add(e)
+				reason = p.take(r, e)
+				if reason == "" && uses(post.Images, e.Image, e.Role, e.Old) > uses(post.Editable, e.Image, e.Role, e.Old) {
+					p.Left = append(p.Left, Left{u, cardReason(post.Cards), true})
+				}
 			}
 			if reason != "" {
 				p.Left = append(p.Left, Left{u, reason, inCard})
@@ -104,6 +110,22 @@ func Plan(ctx context.Context, r Reader, wishes []Wish, replace bool) ([]PostPla
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// cardReason says why a use in a card stays as it is.
+func cardReason(allowed bool) string {
+	if allowed {
+		return "the image is in an HTML or Markdown card, and its alt text cannot be told apart safely from the text around it; change it in the editor"
+	}
+	return "the image is in an HTML or Markdown card, where its alt text is part of your own text"
+}
+
+// take adds an edit that can be written and taken back, or says why not.
+func (p *PostPlan) take(r Reader, e Edit) string {
+	if err := r.Check(p.Post, e); err != nil {
+		return err.Error()
+	}
+	return p.add(e)
 }
 
 const alike = "the image is used more than once here, and after this change its alt texts could not be told apart to take it back; change it in the editor"
@@ -141,6 +163,8 @@ func uses(all []library.ImageUse, image string, role library.Role, alt string) i
 
 // PlanUndo says how to take back the write of a record, given all records. The document may have
 // been changed since: only alt texts that are still the ones that were written are put back.
+// Edits that have been taken back already, and stay so, are not offered again. The reader must
+// be allowed to change cards exactly if rec.Cards is set.
 func PlanUndo(ctx context.Context, r Reader, rec Record, all []Record) (PostPlan, error) {
 	i := slices.IndexFunc(all, func(a Record) bool { return a.ID == rec.ID })
 	if i < 0 {
@@ -150,12 +174,11 @@ func PlanUndo(ctx context.Context, r Reader, rec Record, all []Record) (PostPlan
 	if rec.State == Failed {
 		return PostPlan{}, fmt.Errorf("write %d failed, so there is nothing to take back", rec.ID)
 	}
-	for _, a := range all {
-		if a.Undoes == rec.ID && a.State == Done {
-			return PostPlan{}, fmt.Errorf("write %d was already taken back by write %d", rec.ID, a.ID)
-		}
+	left, by := inForce(all, rec)
+	if len(left) == 0 && by != 0 {
+		return PostPlan{}, fmt.Errorf("write %d was already taken back by write %d", rec.ID, by)
 	}
-	p := PostPlan{Post: Post{Document: rec.Document}, Undoes: rec.ID}
+	p := PostPlan{Post: Post{Document: rec.Document}, Undoes: rec.ID, Cards: rec.Cards}
 	post, err := r.Read(ctx, rec.Document.Ref())
 	gone := errors.Is(err, ErrGone)
 	if err != nil && !gone {
@@ -164,8 +187,8 @@ func PlanUndo(ctx context.Context, r Reader, rec Record, all []Record) (PostPlan
 	if !gone {
 		p.Post = post
 	}
-	for _, e := range rec.Edits {
-		back := Edit{Image: e.Image, Role: e.Role, Old: e.New, New: e.Old}
+	for _, e := range left {
+		back := e.reverse()
 		// Plan makes no such record. If there is one, which use had which text is not known.
 		mixed := slices.ContainsFunc(rec.Edits, func(o Edit) bool {
 			return o.Image == e.Image && o.Role == e.Role && o.New == e.New && o.Old != e.Old
@@ -179,7 +202,7 @@ func PlanUndo(ctx context.Context, r Reader, rec Record, all []Record) (PostPlan
 		case mixed:
 			reason = "this write gave different old alt texts the same new one, so they cannot be put back exactly; see the kept copy"
 		default:
-			reason = p.add(back)
+			reason = p.take(r, back)
 		}
 		if reason != "" {
 			p.Left = append(p.Left, Left{library.ImageUse{URL: back.Image, Role: back.Role, Alt: back.Old}, reason, false})

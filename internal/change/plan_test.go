@@ -52,6 +52,8 @@ type site struct {
 	reads []string
 	// readErr is the error of a read, by its number from 1.
 	readErr map[int]error
+	// unusable says why an edit with this new text cannot be made.
+	unusable map[string]error
 }
 
 func newSite(posts ...Post) *site {
@@ -74,6 +76,8 @@ func (s *site) Read(ctx context.Context, r library.Ref) (Post, error) {
 	p.Images, p.Editable = slices.Clone(p.Images), slices.Clone(p.Editable)
 	return p, nil
 }
+
+func (s *site) Check(_ Post, e Edit) error { return s.unusable[e.New] }
 
 func cmpErr(errs ...error) error {
 	for _, err := range errs {
@@ -142,7 +146,7 @@ func TestPlanEdits(t *testing.T) {
 		{"a draft", draft, []library.ImageUse{missing}, false, []Edit{edit("a", "", "A")}, 0},
 		{"a page", page, []library.ImageUse{missing}, false, []Edit{edit("a", "", "A")}, 0},
 		{"used twice with the same alt text", post("1", missing, missing), []library.ImageUse{missing, missing}, false, []Edit{edit("a", "", "A")}, 0},
-		{"in the text and in a card", card(post("1", missing), missing), []library.ImageUse{missing, missing}, false, []Edit{edit("a", "", "A")}, 0},
+		{"in the text and in a card", card(post("1", missing), missing), []library.ImageUse{missing, missing}, false, []Edit{edit("a", "", "A")}, 1},
 		{"a weak one, with replace", post("1", weak), []library.ImageUse{weak}, true, []Edit{edit("a", "image", "A")}, 0},
 		{"two roles", post("1", top, missing), []library.ImageUse{top, missing}, false, []Edit{{"a", feature, "", "A"}, edit("a", "", "A")}, 0},
 		// Undo could not tell these apart, so only the missing one is filled.
@@ -215,7 +219,7 @@ func TestPlanUndoRefuses(t *testing.T) {
 	}{
 		{"an unknown record", []Record{record(2, Done, e)}, "there is no write 1"},
 		{"a failed write", []Record{record(1, Failed, e)}, "failed"},
-		{"taken back already", []Record{record(1, Done, e), undoing(record(2, Done, e), 1)}, "taken back by write 2"},
+		{"taken back already", []Record{record(1, Done, e), undoing(record(2, Done, edit("a", "A", "")), 1)}, "taken back by write 2"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newSite(post("1", use("a", "A", content)))
@@ -270,5 +274,115 @@ func TestPlanUndo(t *testing.T) {
 	s.readErr[1] = errors.New("no answer")
 	if _, err := PlanUndo(t.Context(), s, record(1, Done, e), []Record{record(1, Done, e)}); err == nil {
 		t.Error("planned without reading the post")
+	}
+}
+
+// inCards is a post where the owner allowed cards, with one use of the image in a card.
+func inCards(id string, block, card library.ImageUse) Post {
+	p := post(id, block, card)
+	p.InCards, p.Cards = []library.ImageUse{card}, true
+	return p
+}
+
+func TestPlanWarnsAboutCardUsesBesideOthers(t *testing.T) {
+	a := use("a", "", content)
+	for _, tt := range []struct {
+		name  string
+		cards bool
+		want  string
+	}{
+		{"without permission", false, "part of your own text"},
+		{"with permission", true, "cannot be told apart safely"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := card(post("1", a), a)
+			p.Cards = tt.cards
+			got, err := Plan(t.Context(), newSite(p), []Wish{wish(p, a, "A"), wish(p, a, "A")}, false)
+			if err != nil || len(got[0].Edits) != 1 || len(got[0].Left) != 1 {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+			if l := got[0].Left[0]; !l.InCard || !strings.Contains(l.Reason, tt.want) {
+				t.Errorf("left %+v, want %q", l, tt.want)
+			}
+			// The same reason when no use can be changed.
+			only := card(post("1"), a)
+			only.Cards = tt.cards
+			alone, err := Plan(t.Context(), newSite(only), []Wish{wish(only, a, "A")}, false)
+			if err != nil || len(alone[0].Left) != 1 || alone[0].Left[0] != got[0].Left[0] {
+				t.Errorf("got %+v, %v", alone, err)
+			}
+		})
+	}
+}
+
+func TestPlanLeavesOutWhatCannotBeWritten(t *testing.T) {
+	a, b := use("a", "", content), use("b", "", content)
+	s := newSite(post("1", a, b))
+	s.unusable = map[string]error{"*A*": errors.New("formatting")}
+	got, err := Plan(t.Context(), s, []Wish{wish(post("1"), a, "*A*"), wish(post("1"), b, "B")}, false)
+	if err != nil || !reflect.DeepEqual(got[0].Edits, []Edit{edit("b", "", "B")}) || len(got[0].Left) != 1 || got[0].Left[0].Reason != "formatting" {
+		t.Errorf("got %+v, %v", got, err)
+	}
+
+	s = newSite(post("1", use("a", "A", content), use("b", "B", content)))
+	s.unusable = map[string]error{"*was*": errors.New("formatting")}
+	e := edit("a", "*was*", "A")
+	rec := record(1, Done, e, edit("b", "", "B"))
+	back, err := PlanUndo(t.Context(), s, rec, []Record{rec})
+	if err != nil || !reflect.DeepEqual(back.Edits, []Edit{edit("b", "B", "")}) || len(back.Left) != 1 || back.Left[0].Reason != "formatting" {
+		t.Errorf("undo: got %+v, %v", back, err)
+	}
+}
+
+func TestPlaces(t *testing.T) {
+	a := use("a", "", content)
+	p := inCards("1", a, a)
+	p.Editable = append(p.Editable, use("a", "other", content), use("a", "", feature))
+	if all, cards := p.Places(edit("a", "", "A")); all != 2 || cards != 1 {
+		t.Errorf("got %d, %d", all, cards)
+	}
+}
+
+// A record is taken back edit by edit, and a take-back that was itself taken back does not count.
+func TestTakenBack(t *testing.T) {
+	a, b := edit("a", "", "A"), edit("b", "", "B")
+	backA, backB := edit("a", "A", ""), edit("b", "B", "")
+	one := record(1, Done, a, b)
+	for _, tt := range []struct {
+		name  string
+		later []Record
+		want  map[int64]Undone
+		offer []Edit
+	}{
+		{"nothing", nil, map[int64]Undone{}, []Edit{backA, backB}},
+		{"all", []Record{undoing(record(2, Done, backA, backB), 1)}, map[int64]Undone{1: {By: 2}}, nil},
+		{"part", []Record{undoing(record(2, Done, backA), 1)}, map[int64]Undone{1: {By: 2, Partly: true}}, []Edit{backB}},
+		{"in two parts", []Record{undoing(record(2, Done, backA), 1), undoing(record(3, Done, backB), 1)}, map[int64]Undone{1: {By: 3}}, nil},
+		{"undone again", []Record{undoing(record(2, Done, backA, backB), 1), undoing(record(3, Done, a, b), 2)},
+			map[int64]Undone{2: {By: 3}}, []Edit{backA, backB}},
+		{"partly undone again", []Record{undoing(record(2, Done, backA, backB), 1), undoing(record(3, Done, b), 2)},
+			map[int64]Undone{1: {By: 2, Partly: true}, 2: {By: 3, Partly: true}}, []Edit{backB}},
+		{"and once more", []Record{undoing(record(2, Done, backA, backB), 1), undoing(record(3, Done, a, b), 2), undoing(record(4, Done, backA, backB), 3)},
+			map[int64]Undone{1: {By: 2}, 3: {By: 4}}, nil},
+		{"an undo that failed", []Record{undoing(record(2, Failed, backA, backB), 1)}, map[int64]Undone{}, []Edit{backA, backB}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			all := append([]Record{one}, tt.later...)
+			if got := TakenBack(all); !reflect.DeepEqual(got, tt.want) && len(got)+len(tt.want) != 0 {
+				t.Errorf("taken back %+v, want %+v", got, tt.want)
+			}
+			// The site holds what the record wrote, and the other use too.
+			s := newSite(post("1", use("a", "A", content), use("b", "B", content)))
+			got, err := PlanUndo(t.Context(), s, one, all)
+			if tt.offer == nil {
+				if err == nil || !strings.Contains(err.Error(), "already taken back") {
+					t.Errorf("got %+v, %v", got, err)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got.Edits, tt.offer) || len(got.Left) != 0 {
+				t.Errorf("got %+v, %v; want %+v", got, err, tt.offer)
+			}
+		})
 	}
 }

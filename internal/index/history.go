@@ -18,8 +18,8 @@ func (x *Index) Begin(ctx context.Context, r change.Record, copied []byte) (int6
 			return errors.New("there is no copy to keep")
 		}
 		d := r.Document
-		res, err := tx.ExecContext(ctx, `INSERT INTO records (kind, document, title, url, status, at, state, undoes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, d.Kind, d.ID, d.Title, d.URL, d.Status, stamp(r.At), r.State, r.Undoes)
+		res, err := tx.ExecContext(ctx, `INSERT INTO records (kind, document, title, url, status, at, state, undoes, cards, places)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.Kind, d.ID, d.Title, d.URL, d.Status, stamp(r.At), r.State, r.Undoes, r.Cards, r.Places)
 		if err != nil {
 			return err
 		}
@@ -61,7 +61,7 @@ func (x *Index) Records(ctx context.Context) ([]change.Record, error) {
 		var e change.Edit
 		var at string
 		d := &rec.Document
-		if err := r.Scan(&rec.ID, &d.Kind, &d.ID, &d.Title, &d.URL, &d.Status, &at, &rec.State, &rec.Undoes, &e.Image, &e.Role, &e.Old, &e.New); err != nil {
+		if err := r.Scan(&rec.ID, &d.Kind, &d.ID, &d.Title, &d.URL, &d.Status, &at, &rec.State, &rec.Undoes, &rec.Cards, &rec.Places, &e.Image, &e.Role, &e.Old, &e.New); err != nil {
 			return err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != rec.ID {
@@ -74,7 +74,7 @@ func (x *Index) Records(ctx context.Context) ([]change.Record, error) {
 		last := &out[len(out)-1]
 		last.Edits = append(last.Edits, e)
 		return nil
-	}, `SELECT r.id, r.kind, r.document, r.title, r.url, r.status, r.at, r.state, r.undoes, e.image, e.role, e.old, e.new
+	}, `SELECT r.id, r.kind, r.document, r.title, r.url, r.status, r.at, r.state, r.undoes, r.cards, r.places, e.image, e.role, e.old, e.new
 		FROM records r JOIN record_edits e ON e.record = r.id ORDER BY r.id, e.position`)
 	if err != nil {
 		return nil, fmt.Errorf("list writes: %w", err)

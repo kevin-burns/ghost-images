@@ -436,3 +436,119 @@ func TestChangingNeedsAnAdminKeyAndASafeAddress(t *testing.T) {
 		t.Error("a Reader can write")
 	}
 }
+
+// Each kind of use is written, and then its old text is written back. Only the alt text differs
+// in between, and at the end nothing does.
+func TestRoundTripOfEachKind(t *testing.T) {
+	gallery := `{"type":"gallery","images":[{"src":"` + up + `a.jpg","alt":"old","width":1.0},{"src":"` + up + `b.jpg","alt":"kept"}],"caption":"<b>c</b>"}`
+	tag := `<p>\u00e9 &amp;</p><img class="x"  alt="old" src="` + up + `a.jpg">`
+	md := "# H\r\n\r\n![old](" + up + `a.jpg "T") and *more* | text`
+	for name, tt := range map[string]struct {
+		feature, lexical, html string
+		edit                   change.Edit
+	}{
+		"feature":  {up + "f.jpg", doc(img("a.jpg", "kept")), "", feature("old", "A new text")},
+		"image":    {"", doc(img("a.jpg", "old"), img("b.jpg", "kept")), "", inText("a.jpg", "old", "A new text")},
+		"gallery":  {"", doc(gallery), "", inText("a.jpg", "old", "A new text")},
+		"html":     {"", doc(cardNode("html", tag)), tag, inText("a.jpg", "old", "A new text")},
+		"markdown": {"", doc(cardNode("markdown", md)), rendered(t, "markdown", md), inText("a.jpg", "old", "A new text")},
+	} {
+		for resource, kind := range map[string]library.Kind{"posts": library.KindPost, "pages": library.KindPage} {
+			t.Run(resource+" "+name, func(t *testing.T) {
+				alt, lexical, page := "old", tt.lexical, tt.html
+				post := func() string {
+					return strings.Replace(ghostPost(tt.feature, alt, lexical), mustQuote("<p>x</p>"), mustQuote(page), 1)
+				}
+				s := newSite(t, resource, post())
+				e := editor(t, s.url, true)
+				write := func(edit change.Edit) {
+					t.Helper()
+					p, err := e.Read(t.Context(), library.Ref{Kind: kind, ID: postID})
+					if err != nil {
+						t.Fatal(err)
+					}
+					// The stand-in answers with what it held, which is enough here.
+					if _, err := e.Write(t.Context(), p, []change.Edit{edit}); err != nil {
+						t.Fatal(err)
+					}
+					var body map[string][]map[string]any
+					if err := json.Unmarshal([]byte(s.puts[len(s.puts)-1]), &body); err != nil {
+						t.Fatal(err)
+					}
+					fields := body[resource][0]
+					if v, ok := fields["feature_image_alt"].(string); ok {
+						alt = v
+					}
+					if v, ok := fields["lexical"].(string); ok {
+						lexical = v
+						page = strings.Replace(page, `alt="`+edit.Old+`"`, `alt="`+edit.New+`"`, 1)
+					}
+					s.post = post()
+				}
+				write(tt.edit)
+				there := alt
+				if tt.edit.Role == library.RoleContent {
+					there = lexical
+				}
+				if want := 1; strings.Count(there, "A new text") != want {
+					t.Fatalf("written: %s", there)
+				}
+				if got := strings.Replace(lexical, "A new text", "old", 1); got != tt.lexical {
+					t.Errorf("more than the alt text changed:\n%s\n%s", got, tt.lexical)
+				}
+				back := tt.edit
+				back.Old, back.New = back.New, back.Old
+				write(back)
+				if alt != "old" || lexical != tt.lexical {
+					t.Errorf("not as before: %q\n%s\n%s", alt, lexical, tt.lexical)
+				}
+			})
+		}
+	}
+}
+
+func TestErrorsThatProveThatNothingWasWritten(t *testing.T) {
+	for _, tt := range []struct {
+		status  int
+		reply   string
+		refused bool
+	}{
+		{http.StatusBadRequest, "", true},
+		{http.StatusNotFound, "", true},
+		{http.StatusConflict, "", true},
+		{http.StatusUnprocessableEntity, "", true},
+		{http.StatusInternalServerError, "", false},
+		{http.StatusBadGateway, "", false},
+		{http.StatusFound, "", false},
+		{0, "nonsense", false},
+	} {
+		s := newSite(t, "posts", ghostPost(up+"f.jpg", "", ""))
+		s.status, s.reply = tt.status, tt.reply
+		e := editor(t, s.url)
+		p, err := e.Read(t.Context(), ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.Write(t.Context(), p, []change.Edit{feature("", "F")})
+		if err == nil || errors.Is(err, change.ErrRefused) != tt.refused {
+			t.Errorf("%d: refused %v: %v", tt.status, !tt.refused, err)
+		}
+	}
+	// Nothing is sent: the edit matches nothing.
+	s := newSite(t, "posts", ghostPost(up+"f.jpg", "", ""))
+	e := editor(t, s.url)
+	p, err := e.Read(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Write(t.Context(), p, []change.Edit{feature("other", "F")}); !errors.Is(err, change.ErrRefused) {
+		t.Errorf("got %v", err)
+	}
+	// A connection that fails proves nothing.
+	gone := serve(t, func(http.ResponseWriter, *http.Request) {})
+	e = editor(t, gone.URL)
+	gone.Close()
+	if _, err := e.Write(t.Context(), p, []change.Edit{feature("", "F")}); err == nil || errors.Is(err, change.ErrRefused) {
+		t.Errorf("got %v", err)
+	}
+}

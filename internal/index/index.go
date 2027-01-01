@@ -93,7 +93,9 @@ CREATE TABLE records (
 	status   TEXT NOT NULL,
 	at       TEXT NOT NULL,
 	state    TEXT NOT NULL CHECK (state IN ('started', 'done', 'failed')),
-	undoes   INTEGER NOT NULL
+	undoes   INTEGER NOT NULL,
+	cards    INTEGER NOT NULL CHECK (cards IN (0, 1)),
+	places   INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE record_edits (
 	record   INTEGER NOT NULL REFERENCES records (id),

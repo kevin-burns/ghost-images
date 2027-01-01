@@ -353,13 +353,25 @@ commands need an Admin API key or a staff access token.
 - An image can be in a post twice. If the new texts could not be told apart to take them back, one
   use is left out.
 
-An image used twice in a post with the same old text gets the same new text, and is counted once.
+An image used twice in a post with the same old text gets the same new text in both places. The plan
+says "(2 places)", and each place counts as one alt text.
 
 ### HTML and Markdown cards
 
 In these cards the alt text is part of text that you wrote. `plan` and `apply` warn about each
-such image and leave it alone. With `--cards` they change its alt text too, and nothing else in the
-card. An image whose alt text cannot be safely told apart from the text around it is still left out.
+image with an accepted text that is in such a card, and leave the card alone. With `--cards` they
+change its alt text too, and nothing else in the card. An image whose alt text cannot be safely told
+apart from the text around it is still left out.
+
+A Markdown image (`![text](address)`) cannot take every text, because Ghost would drop or reformat
+some characters. A text with any of these is left out, and the plan says so:
+
+- `\` `` ` `` `*` `[` `]` `~` `^` `|` `<`, or a line break
+- `==`
+- `_` that is not inside a word
+- `&` that starts an entity, such as `&amp;` or `&#42;`
+
+Change the text with `suggestions edit`, or change the image in Ghost's editor.
 
 ### What happens on a write
 
@@ -367,7 +379,8 @@ card. An image whose alt text cannot be safely told apart from the text around i
 out. A copy of the post is kept on your computer first. Then all changes to the post are sent in one
 request, and the answer is checked. A write that goes wrong stops the run. Ctrl-C at the question
 changes nothing, and during a run it stops between posts. The command says what was written, what was
-left out, what was not reached and where the outcome is not known. Then it refreshes the local
+left out, what was not reached and where the outcome is not known. An outcome is not known after a
+timeout or a server error, unless the new texts are on the site. Then it refreshes the local
 index; after Ctrl-C, run `refresh` yourself.
 
 Ghost's own protection does not cover the alt text of a feature image: on Ghost 6.85, a change to it
@@ -378,9 +391,19 @@ last read and the write can be missed for a feature image. The kept copy is the 
 
 `undo <n>` takes back one write; `history` shows the numbers. It puts the old alt texts back where
 the new ones are still there. An alt text that someone has changed since is left as it is. Other
-edits to the post stay. It may change HTML and Markdown cards without `--cards`, because you allowed
-the write. An undo is a write too, with a copy and a number of its own. The suggestions that it takes
-back are open for review again. If you undo an undo, the suggestions stay as they are.
+edits to the post stay.
+
+The text comes back, but not always byte for byte. A missing alt text comes back as an empty one. In
+a card, its quotes or escapes may be written differently. An old text that a Markdown image cannot
+take is not put back; the kept copy has it.
+
+`undo` may change HTML and Markdown cards only if the write could, so `--cards` is not needed. An
+undo is a write too, with a copy and a number of its own. The suggestions that it takes back are
+open for review again. If you undo an undo, the suggestions stay as they are, and the first write
+can be undone again.
+
+If an undo takes back only some of a write, `history` says "partly undone", and you can run it again
+for the rest.
 
 ## Development
 

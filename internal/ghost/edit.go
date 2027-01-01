@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/kevin-burns/ghost-images/internal/change"
 	"github.com/kevin-burns/ghost-images/internal/library"
@@ -69,34 +70,58 @@ func (r *Reader) Read(ctx context.Context, ref library.Ref) (change.Post, error)
 	return postFrom(answer, resource, ref, r.cards)
 }
 
-// Write implements change.Writer. The request holds the time Ghost sent, so that Ghost can
-// refuse a change to newer text, and the fields that change.
-func (e *Editor) Write(ctx context.Context, post change.Post, edits []change.Edit) (change.Post, error) {
+// Check implements change.Reader.
+func (r *Reader) Check(post change.Post, edit change.Edit) error {
+	_, _, err := r.request(post, []change.Edit{edit})
+	return err
+}
+
+// request returns the path and the body of the request that makes the edits.
+func (r *Reader) request(post change.Post, edits []change.Edit) (string, []byte, error) {
 	ref := library.Ref{Kind: post.Kind, ID: post.ID}
 	resource, err := resourceOf(ref)
 	if err != nil {
-		return change.Post{}, err
+		return "", nil, err
 	}
-	fields, err := changes(post.Raw, ref, edits, e.cards)
+	fields, err := changes(post.Raw, ref, edits, r.cards)
 	if err != nil {
-		return change.Post{}, err
+		return "", nil, err
 	}
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(map[string]any{resource: []any{fields}}); err != nil {
-		return change.Post{}, fmt.Errorf("build the request: %w", err)
+		return "", nil, fmt.Errorf("build the request: %w", err)
 	}
-	answer, err := e.c.send(ctx, http.MethodPut, resource+"/"+ref.ID, formats(), body.Bytes())
+	return resource + "/" + ref.ID, body.Bytes(), nil
+}
+
+// Write implements change.Writer. The request holds the time Ghost sent, so that Ghost can
+// refuse a change to newer text, and the fields that change.
+func (e *Editor) Write(ctx context.Context, post change.Post, edits []change.Edit) (change.Post, error) {
+	path, body, err := e.request(post, edits)
+	if err != nil {
+		return change.Post{}, refused{err}
+	}
+	ref := library.Ref{Kind: post.Kind, ID: post.ID}
+	answer, err := e.c.send(ctx, http.MethodPut, path, formats(), body)
 	if err != nil {
 		return change.Post{}, fmt.Errorf("write the %s: %w", ref.Kind, mark(err))
 	}
+	resource, _, _ := strings.Cut(path, "/")
 	after, err := postFrom(answer, resource, ref, e.cards)
 	if err != nil {
 		return change.Post{}, fmt.Errorf("the site accepted the change, but its answer cannot be used: %w", err)
 	}
 	return after, nil
 }
+
+// refused marks an error after which nothing can have been written.
+type refused struct{ error }
+
+func (r refused) Unwrap() error { return r.error }
+
+func (refused) Is(target error) bool { return target == change.ErrRefused }
 
 func formats() url.Values { return url.Values{"formats": {"html,lexical"}} }
 
@@ -115,11 +140,13 @@ func resourceOf(ref library.Ref) (string, error) {
 // mark says what a status means to the change package.
 func mark(err error) error {
 	if se, ok := errors.AsType[*statusError](err); ok {
-		switch se.code {
-		case http.StatusNotFound:
-			return fmt.Errorf("%w (%w)", change.ErrGone, err)
-		case http.StatusConflict:
-			return fmt.Errorf("%w (%w)", change.ErrConflict, err)
+		switch {
+		case se.code == http.StatusNotFound:
+			return refused{fmt.Errorf("%w (%w)", change.ErrGone, err)}
+		case se.code == http.StatusConflict:
+			return refused{fmt.Errorf("%w (%w)", change.ErrConflict, err)}
+		case se.code >= 400 && se.code < 500:
+			return refused{err}
 		}
 	}
 	return err
@@ -135,11 +162,17 @@ func postFrom(answer []byte, resource string, ref library.Ref, cards bool) (chan
 	if err != nil {
 		return change.Post{}, err
 	}
-	found, _, err := s.editable(cards)
+	found, slots, err := s.editable(cards)
 	if err != nil {
 		return change.Post{}, err
 	}
-	return change.Post{Document: s.document(ref.Kind), Editable: found, Raw: all[0]}, nil
+	var inCards []library.ImageUse
+	for i, at := range slots {
+		if at.card != nil {
+			inCards = append(inCards, found[i])
+		}
+	}
+	return change.Post{Document: s.document(ref.Kind), Editable: found, InCards: inCards, Cards: cards, Raw: all[0]}, nil
 }
 
 // stored is a post or page as it is read before a change.
@@ -306,6 +339,9 @@ func changes(raw []byte, ref library.Ref, edits []change.Edit, cards bool) (map[
 				inCards[at.card], kinds[at.card] = c, at.kind
 			}
 			in := at.in.spot
+			if in.markdown && !plainInMarkdown(*text) {
+				return nil, errMarkdown
+			}
 			in.text = in.encode(*text)
 			c.spots = append(c.spots, in)
 			c.want[at.in.n] = *text

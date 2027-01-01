@@ -26,6 +26,7 @@ Ghost's own Content and Admin APIs.
 | `feature_image_alt` can be written with `PUT /admin/posts/{id}/`; over 191 characters Ghost answers 422 and writes nothing | throwaway drafts, Ghost 6.85 | verified live 2027-01-01 |
 | Ghost's own collision check does not cover every field: with an old `updated_at`, a `lexical` change gets 409, but `feature_image_alt` and `custom_excerpt` changes are accepted | same | verified live 2027-01-01; other fields not tested |
 | `updated_at` moves on every PUT to a post that has a body, even when the value is the same. On a draft created without a body it did not move, although the new alt text was stored | same | verified live 2027-01-01; cause unknown |
+| In the alt text of a Markdown image, Ghost drops characters written as an escape or an entity | markdown-it 14.4 in kg-markdown-html-renderer 7.2, and a throwaway draft on Ghost | verified 2027-01-01 |
 | `limit=all` returns at most 100 posts, so the crawl must page | the Admin API answered with `limit: 100` | verified live 2027-01-01 |
 | Header, signup, product, call-to-action, audio and video cards have no alt text an author can set; Ghost writes a fixed one or none | card source, TryGhost/Koenig `kg-default-nodes` | read 2027-01-01 |
 | `html` and `lexical` give the same images with the same alt text | 48 posts and pages on one site, which use image, gallery, HTML and Markdown cards | verified live 2027-01-01; other cards covered by unit tests only |
@@ -117,9 +118,9 @@ safeguards in decision 6 exist and are tested.
 
 **Writes (after the safeguards)**
 
-14. **Fill alt text** into every post that uses the image, feature images included. By default
-    only missing alt text is filled; replacing weak alt text needs an explicit
-    flag.
+14. **Fill alt text** into posts that use the image, feature images included. An accepted text goes
+    only into the places that have one: the post, image and role it was accepted for. By default
+    only missing alt text is filled; replacing weak alt text needs an explicit flag.
 15. **Replace an image** across every post, page and feature image that uses it.
 16. **Start a post**: create a draft with the image as its feature image. Drafts only.
 17. **Re-host external images**: upload them to the site and update the posts that use them.
@@ -149,14 +150,22 @@ For decisions 5, 6 and 11 and item 14. Decided 2027-01-01.
 - **What can be changed**: the feature image, image cards and galleries. In the stored post only the
   alt text itself is replaced; every other byte is sent back as it came.
 - **HTML and Markdown cards need permission.** There the alt text is part of text that the author
-  wrote. `plan` and `apply` warn about each such image and leave it alone. With `--cards` they change its
-  alt text too, and nothing else in the card. An image whose alt text cannot be told apart safely from
-  the text around it is still left out.
+  wrote. `plan` and `apply` warn about each such place and leave it alone, also when other places of
+  the same image are changed. With `--cards` they change its alt text too, and nothing else in the
+  card. A place whose alt text cannot be told apart safely from the text around it is still left out.
+- **A Markdown image takes only plain text.** Ghost drops a character there that is written as an
+  escape or an entity, so the text is written as it is. A text that Markdown could read as formatting
+  is left out in the plan, with the reason.
 - **`undo <n>` takes back one write.** It puts the old alt texts back where the new ones are still
-  there, and refuses where someone has edited them since. Other edits to the post stay. It is a write
-  too: same locks, same copy, same history. The suggestions go back to the review list as open.
+  there, and refuses where someone has edited them since. Other edits to the post stay. It may
+  change cards only if the write could. It is a write too: same locks, same copy, same history. What
+  has not been taken back, or has been brought back by a later undo, can be undone again. The
+  suggestions go back to the review list as open.
 - **No guessing.** An image can be in a post twice, with two different old texts. If both got the same new
   text, `undo` could not tell them apart, so one is filled and the other is left out with a note.
+  After a write that goes wrong, the new texts on the site show that it was made. Old texts do not
+  show that it was not, because Ghost may finish later. Only a refusal does; otherwise the outcome
+  is recorded as not known.
 - **`history` lists the writes**, and `history copy <n>` prints the kept copy of the post. Both are in
   the local index file, so deleting that file loses them.
 

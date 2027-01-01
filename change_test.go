@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yuin/goldmark"
 )
 
 // These tests run plan, apply, undo and history against a stand-in for Ghost that stores what is
@@ -69,7 +71,11 @@ func (b *blog) serveOne(w http.ResponseWriter, r *http.Request, resource string,
 	if r.Method == http.MethodPut {
 		if id == b.failPut {
 			b.failed = true
-			refuse(w, http.StatusInternalServerError)
+			code := http.StatusUnprocessableEntity
+			if b.lost || b.broken {
+				code = http.StatusInternalServerError
+			}
+			refuse(w, code)
 			return
 		}
 		var body map[string][]map[string]any
@@ -119,6 +125,11 @@ func stored(doc map[string]any) string {
 			case "html":
 				s, _ := n["html"].(string)
 				html.WriteString(s)
+			case "markdown":
+				s, _ := n["markdown"].(string)
+				if err := goldmark.Convert([]byte(s), &html); err != nil {
+					panic(err)
+				}
 			}
 		}
 		doc["html"] = html.String()
@@ -196,7 +207,11 @@ func (b *blog) wrote(t *testing.T, args ...string) (stdout, stderr string) {
 type changed struct {
 	Posts []struct {
 		Document struct{ ID, Title, Status string }
-		Edits    []struct{ Image, Role, Old, New string }
+		Edits    []struct {
+			Image, Role, Old, New string
+			Places                int
+			InCards               int `json:"in_cards"`
+		}
 	}
 	LeftOut []struct {
 		Document    struct{ ID string }
@@ -243,14 +258,14 @@ func TestApplyThenUndo(t *testing.T) {
 	b.stdin = "y\n"
 	out, errs := b.wrote(t, "apply")
 	t.Logf("apply printed:\n%s%s", errs, out)
-	contains(t, errs, "Change 3 alt texts in 2 posts on "+b.URL+"? [y/N]", "1 of 2: Post 1", "2 of 2: Post 2")
-	contains(t, out, "feature image, f.png", "Written:", "write 1: Post 1, 2 alt texts", "write 2: Post 2, 1 alt text", "ghost-images undo <n>")
+	contains(t, errs, "Change 4 alt texts in 2 posts on "+b.URL+"? [y/N]", "1 of 2: Post 1", "2 of 2: Post 2")
+	contains(t, out, "feature image, f.png", "Written:", "write 1: Post 1, 3 alt texts", "write 2: Post 2, 1 alt text", "ghost-images undo <n>")
 	contains(t, b.posts[0], `"feature_image_alt":"`+text+`"`, `\"alt\":\"`+text+`\"`)
 	contains(t, b.ok(t, "audit", "alt-text"), "No problems found")
 	contains(t, b.ok(t, "suggestions"), "0 open, 0 accepted")
 
 	out, errs = b.wrote(t, "undo", "1", "--yes")
-	contains(t, out, "old: "+text, "new: no alt text", "write 3: Post 1, 2 alt texts")
+	contains(t, out, "old: "+text, "new: no alt text", "write 3: Post 1, 3 alt texts")
 	if strings.Contains(errs, "[y/N]") || strings.Contains(b.posts[0], text) {
 		t.Errorf("stderr %q, post %s", errs, b.posts[0])
 	}
@@ -275,7 +290,12 @@ func TestApplyThenUndo(t *testing.T) {
 	b.posts[0] = redone
 	b.ok(t, "refresh")
 
-	contains(t, b.ok(t, "history"), "4  ", "done, undoes 3", "done, undoes 1, undone by 4", "done, undone by 3", "2 alt texts", "Post 2")
+	// Write 4 took back write 3, so write 1 is in force again.
+	listed := b.ok(t, "history")
+	contains(t, listed, "4  ", "done, undoes 3", "done, undoes 1, undone by 4", "3 alt texts", "Post 2")
+	if strings.Contains(listed, "undone by 3") {
+		t.Errorf("got:\n%s", listed)
+	}
 	var history struct {
 		Writes []struct {
 			Record, Undoes int64
@@ -287,7 +307,7 @@ func TestApplyThenUndo(t *testing.T) {
 		}
 	}
 	decode(t, b.ok(t, "history", "--json"), &history)
-	if w := history.Writes; len(w) != 4 || w[0].Record != 4 || w[3].UndoneBy != 3 || w[1].Undoes != 1 || w[3].AltTexts != 2 || w[3].State != "done" || w[3].At.IsZero() {
+	if w := history.Writes; len(w) != 4 || w[0].Record != 4 || w[3].UndoneBy != 0 || w[1].UndoneBy != 4 || w[1].Undoes != 1 || w[3].AltTexts != 3 || w[3].State != "done" || w[3].At.IsZero() {
 		t.Errorf("got %+v", history)
 	}
 	// The copy is the post as the site sent it before the write, and nothing else.
@@ -474,7 +494,7 @@ func TestApplyStopsAtAnError(t *testing.T) {
 		t.Errorf("exit %d", code)
 	}
 	contains(t, out, "write 1: Post 1", "Left out:", "Post 2, 1 alt text: the write failed", "Not reached:", "Post 3, 1 alt text")
-	contains(t, errs, "500", "Post 2")
+	contains(t, errs, "422", "Post 2")
 	contains(t, b.ok(t, "history"), "failed", "done")
 	// The index has been refreshed after the one write.
 	if out := b.ok(t, "audit", "alt-text"); strings.Contains(out, "a.png") {
@@ -549,4 +569,140 @@ func TestChangeMistakes(t *testing.T) {
 		t.Error("the site was written to")
 	}
 	contains(t, b.ok(t, "help"), "GHOST_IMAGES_WRITE", "plan", "apply", "undo <n>", "history copy <n>")
+}
+
+func (b *blog) markdownCard(source string) map[string]any {
+	return map[string]any{"type": "markdown", "markdown": source}
+}
+
+// A write without --cards is taken back without them: a card with the same image is not touched.
+func TestUndoKeepsTheCardPermissionOfTheWrite(t *testing.T) {
+	for _, held := range []string{"", text} {
+		t.Run("card alt "+held, func(t *testing.T) {
+			var card string
+			b, _ := newSite(t, func(b *blog) []string {
+				card = `<img src="` + b.image("a.png") + `" alt="` + held + `">`
+				return []string{stored(b.article(1, "published", b.pictureNode("a.png"), map[string]any{"type": "html", "html": card}))}
+			})
+			b.accept(t)
+			// The card as it stands in the post's Lexical.
+			quoted, err := json.Marshal(card)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.wrote(t, "apply", "--yes")
+			contains(t, field(b.posts[0], "lexical"), string(quoted))
+			out, _ := b.wrote(t, "undo", "1", "--yes")
+			contains(t, out, "write 2: Post 1, 1 alt text")
+			contains(t, field(b.posts[0], "lexical"), string(quoted), `"alt":""`)
+		})
+	}
+}
+
+// With --cards, what still cannot be changed has one reason, in text and in JSON.
+func TestCardsThatCannotBeChanged(t *testing.T) {
+	const why = "cannot be told apart safely from the text around it"
+	b, _ := newSite(t, func(b *blog) []string {
+		return []string{stored(b.article(1, "published", b.markdownCard("![][r]\n\n[r]: "+b.image("card.png"))))}
+	})
+	b.accept(t)
+	out := b.ok(t, "plan", "--cards")
+	contains(t, out, "WARNING: 1 image in an HTML or Markdown card is left alone.", "Post 1: in the text, card.png", why)
+	if strings.Contains(out, "--cards allows") {
+		t.Errorf("got:\n%s", out)
+	}
+	var got changed
+	decode(t, b.ok(t, "plan", "--cards", "--json"), &got)
+	if len(got.LeftOut) != 1 || !got.LeftOut[0].InCard || !strings.Contains(got.LeftOut[0].Reason, why) {
+		t.Errorf("got %+v", got)
+	}
+	decode(t, b.ok(t, "plan", "--json"), &got)
+	if len(got.LeftOut) != 1 || strings.Contains(got.LeftOut[0].Reason, why) || strings.Contains(got.LeftOut[0].Reason, "--") {
+		t.Errorf("without --cards: %+v", got)
+	}
+}
+
+func TestMarkdownRefusesInThePlanAndTheRunGoesOn(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string {
+		return []string{
+			stored(b.article(1, "published", b.markdownCard("![]("+b.image("a.png")+")"))),
+			b.post(2, "b.png"),
+		}
+	})
+	b.accept(t)
+	b.ok(t, "suggestions", "edit", "1", "A *starred* word")
+	out, _ := b.wrote(t, "apply", "--cards", "--yes")
+	contains(t, out, "would be read as formatting by Markdown", "write 1: Post 2, 1 alt text")
+}
+
+func TestPlanShowsEveryPlace(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string {
+		return []string{
+			b.post(1, "a.png", "a.png"),
+			stored(b.article(2, "published", b.htmlCard("c.png"))),
+			stored(b.article(3, "published", b.pictureNode("d.png"), b.htmlCard("d.png"))),
+		}
+	})
+	b.accept(t)
+	contains(t, b.ok(t, "plan", "--cards"), "a.png (2 places)\n", "c.png (in a card)\n", "d.png (2 places, 1 in a card)\n", "5 alt texts in 3 posts to change")
+	var got changed
+	decode(t, b.ok(t, "plan", "--cards", "--json"), &got)
+	if e := got.Posts[2].Edits[0]; e.Places != 2 || e.InCards != 1 {
+		t.Errorf("got %+v", got.Posts)
+	}
+	// Without --cards the third post has one place, and a warning for the other.
+	contains(t, b.ok(t, "plan"), "d.png\n", "3 alt texts in 2 posts to change", "WARNING: 2 images")
+	b.stdin = "y\n"
+	out, errs := b.wrote(t, "apply", "--cards")
+	contains(t, errs, "Change 5 alt texts in 3 posts")
+	contains(t, out, "write 1: Post 1, 2 alt texts", "write 3: Post 3, 2 alt texts")
+}
+
+func TestHistoryAfterAPartialUndo(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string { return []string{b.post(1, "a.png", "b.png")} })
+	b.accept(t)
+	b.wrote(t, "apply", "--yes")
+	var doc map[string]any
+	decode(t, b.posts[0], &doc)
+	written := doc["lexical"].(string)
+	doc["lexical"] = strings.Replace(written, text, "Edited by hand", 1)
+	b.posts[0] = stored(doc)
+	b.wrote(t, "undo", "1", "--yes")
+	contains(t, b.ok(t, "history"), "done, partly undone by 2")
+	raw := b.ok(t, "history", "--json")
+	contains(t, raw, `"undone_by": 2`, `"partly_undone": true`)
+	// The hand edit is reverted, so the rest can be taken back too.
+	decode(t, b.posts[0], &doc)
+	doc["lexical"] = strings.Replace(doc["lexical"].(string), "Edited by hand", text, 1)
+	b.posts[0] = stored(doc)
+	out, _ := b.wrote(t, "undo", "1", "--yes")
+	contains(t, out, "write 3: Post 1, 1 alt text")
+	contains(t, b.ok(t, "history"), "done, undone by 3")
+}
+
+func TestAServerErrorLeavesTheOutcomeUnknown(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string { return []string{b.post(1, "a.png")} })
+	b.accept(t)
+	b.failPut, b.broken = id(1), true
+	code, out, errs := b.run(t, "apply", "--yes")
+	if code != 1 {
+		t.Errorf("exit %d", code)
+	}
+	contains(t, out, "Outcome not known")
+	contains(t, errs, "the stand-in refused; the outcome is not known")
+}
+
+func TestAnUndoOfUnknownOutcomeReopensTheSuggestions(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string { return []string{b.post(1, "a.png")} })
+	b.accept(t)
+	b.wrote(t, "apply", "--yes")
+	b.failPut, b.broken = id(1), true
+	code, _, errs := b.run(t, "undo", "1", "--yes")
+	if code != 1 || !strings.Contains(errs, "outcome is not known") {
+		t.Fatalf("exit %d, %q", code, errs)
+	}
+	// The site finishes later after all, and the suggestion is there to be reviewed.
+	b.posts[0] = stored(b.article(1, "published", b.pictureNode("a.png")))
+	b.ok(t, "refresh", "--full")
+	contains(t, b.ok(t, "suggestions"), "1 open, 0 accepted")
 }
