@@ -111,4 +111,4 @@ jobs:
       # build golangci-lint is lower than the targeted Go version".
       - uses: golangci/golangci-lint-action@v10
         with:
-          version: v2.15.0
+          version: v2.16.0
