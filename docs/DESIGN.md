@@ -12,8 +12,9 @@ Ghost's own Content and Admin APIs.
 ## Principles
 
 - **Say how complete "where used" is**, not just the count. An image shows as unused only when
-  every post was read; posts the key could not read (members-only, see the facts table) make the
-  result partial, and the UI says so.
+  every post was read with an Admin API key; posts the key could not read (members-only, see the
+  facts table) make the result partial, and the UI says so. With a Content API key nothing is
+  ever called unused.
 - Dedupe by content hash, and replace keeps the image's URL where Ghost allows it.
 
 ## Facts the design rests on
@@ -31,9 +32,12 @@ Ghost's own Content and Admin APIs.
 | Apple's on-device Foundation Model accepts image input | Apple's doc page did not render for a fetch | **unknown: no Apple route in v1** |
 | The Content API is read-only (GET only) and its keys are safe to expose | docs.ghost.org/content-api | verified from docs 2027-01-01 |
 | Content API posts and pages include `html`, `feature_image`, `feature_image_alt`, `og_image`, `twitter_image` | docs.ghost.org/content-api/posts, /pages | verified from docs 2027-01-01 |
-| The Content API serves published content only | docs: "delivers published content"; drafts not explicitly excluded | implied, check live |
-| Members-only and paid posts return their `html` to a Content API key | not stated | **unverified: if not, read-only mode reports them as unread** |
-| `lexical` is returned by the Content API | not in the examples | **unverified: plan for `html` only in read-only mode** |
+| The Content API serves published content only | docs: "delivers published content"; drafts not explicitly excluded | implied, not checked live |
+| Members-only and paid posts answer a Content API key with `access: false`, and `html` is empty or cut at the paywall | TryGhost/Ghost source, `post-gating.js` and the `posts.js` output mapper, main branch | read 2027-01-01, not checked live |
+| Blocks hidden from the public inside a public post are removed from `html` with `access: true`, so nothing shows they are missing. A Content API key can never prove an image is unused | same | read 2027-01-01, not checked live |
+| `lexical` is always removed from Content API answers, so reading uses `html` with both keys | same | read 2027-01-01, not checked live |
+| `order=id asc` gives stable pages with no repeats | 45 posts in pages of 15 | verified live 2027-01-01 |
+| A staff access token sees every post | tested with one token only; other roles may see less | **unverified for the Author and Contributor roles** |
 
 ## Decisions
 
