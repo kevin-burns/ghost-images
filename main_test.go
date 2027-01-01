@@ -57,6 +57,8 @@ type blog struct {
 	failed       bool
 	// broken has the failing write answered with a server error, while the post can still be read.
 	broken bool
+	// failAll has every request to the API refused, with this text as the reason.
+	failAll string
 	// race has the post saved by someone else just before a change arrives.
 	race bool
 }
@@ -81,11 +83,18 @@ func newBlog(t *testing.T, posts ...string) *blog {
 					content = "a red barn"
 				}
 				_, _ = io.WriteString(w, content)
+			} else if strings.HasSuffix(r.URL.Path, ".svg") {
+				_, _ = io.WriteString(w, `<svg xmlns="http://www.w3.org/2000/svg"/>`)
 			} else if b.picture != nil {
 				_, _ = w.Write(b.picture)
 			} else {
 				w.WriteHeader(http.StatusNotFound)
 			}
+			return
+		}
+		if b.failAll != "" {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprintf(w, `{"errors":[{"message":%q}]}`, b.failAll)
 			return
 		}
 		resource, items := "posts", b.posts

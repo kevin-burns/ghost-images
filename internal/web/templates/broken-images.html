@@ -1,0 +1,11 @@
+{{define "main"}}{{with .Data}}<p><a href="/audits">Audits</a> / broken images</p><h1>Broken images</h1>
+{{template "check-state" .}}
+{{if .Done}}<p class="lede">Broken: {{.Brokens}} of {{count .Checked "image"}}. Could not be checked: {{.Unknowns}}. Checked {{when .At}}.</p>
+{{template "coverage" .Coverage}}
+{{if .Brokens}}<h2>Broken</h2>{{template "image-findings" .Broken.Items}}{{template "pager" .Broken}}{{end}}
+{{if .Unknowns}}<h2>Could not be checked, so these may be fine</h2>{{template "image-findings" .Unknown.Items}}{{template "pager" .Unknown}}{{end}}
+{{end}}
+{{end}}{{end}}
+{{define "check-state"}}{{with .Work}}{{if .Running}}{{template "busy" .}}{{else if ne .State "done"}}<div class="panel" role="status"><p><strong>{{.Line}}</strong></p>{{range .Notes}}<p class="error">{{.}}</p>{{end}}</div>{{end}}{{end}}
+{{if not .Done}}<p class="lede">Not checked yet. It asks for the images on their servers, which can take a while.</p>{{end}}
+<form method="post" action="/audits/broken-images/check"><button class="btn">{{if .Done}}Check again{{else}}Check{{end}}</button></form>{{end}}

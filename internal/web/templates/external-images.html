@@ -1,0 +1,6 @@
+{{define "main"}}{{with .Data}}<p><a href="/audits">Audits</a> / external images</p><h1>External images</h1>
+<p class="lede">On another server: {{.External.Total}} of {{count .Checked "image"}}.</p>
+{{template "coverage" .Coverage}}
+{{template "image-findings" .External.Items}}
+{{template "pager" .External}}
+{{end}}{{end}}

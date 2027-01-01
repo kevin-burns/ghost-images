@@ -1,0 +1,10 @@
+{{define "main"}}{{with .Data}}<p><a href="/audits">Audits</a> / alt text</p><h1>Alt text</h1>
+{{if .Alt.Findings}}<p class="lede">{{len .Alt.Findings}} of {{count .Alt.Checked "place"}} need attention.</p>{{else}}<p class="lede">No problems found in {{count .Alt.Checked "place"}}.</p>{{end}}
+{{if .Alt.Decorative}}<p class="hint">{{count .Alt.Decorative "place"}} left out, because the image is marked as decorative.</p>{{end}}
+{{template "coverage" .Coverage}}
+{{if .Alt.Findings}}<p><a class="btn primary" href="/suggest">Get suggestions</a></p>
+<ul class="list">{{range .Posts.Items}}<li><h2>{{template "post" .Document}}</h2><ul>{{range .Findings}}<li>
+<span class="missing">{{if eq .Problem "missing"}}no alt text{{else if eq .Problem "file-name"}}a file name: “{{.Placement.Use.Alt}}”{{else if eq .Problem "same-as-caption"}}repeats the caption{{else if eq .Problem "placeholder"}}says nothing: “{{.Placement.Use.Alt}}”{{else}}{{.Problem}}{{end}}</span>,
+{{role .Placement.Use.Role}}, <a class="address" href="/image?i={{.Placement.Use.URL}}">{{base .Placement.Use.URL}}</a></li>{{end}}</ul></li>{{end}}</ul>
+{{template "pager" .Posts}}{{end}}
+{{end}}{{end}}

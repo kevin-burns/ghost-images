@@ -64,6 +64,11 @@ type App struct {
 	Planner func(cards bool) (change.Reader, error)
 	// Editor is like Planner, for a command that writes. It fails unless writing is allowed.
 	Editor func(cards bool) (change.Writer, error)
+	// Serve runs the web app on the given port, or a free one if it is 0, until ctx ends. It
+	// calls ready once with the address to open.
+	Serve func(ctx context.Context, port int, ready func(address string)) error
+	// Browse opens an address in the owner's browser.
+	Browse func(ctx context.Context, address string) error
 	Now    func() time.Time
 	// Stdin is where the answer to a question is read.
 	Stdin  io.Reader
@@ -97,6 +102,7 @@ Usage:
   ghost-images audit broken-images [--json]    ask for every image and list those that do not load
   ghost-images audit external-images [--json]  list images that are on someone else's server
   ghost-images audit duplicates [--json]       list images that were uploaded more than once
+  ghost-images serve [--port <n>] [--no-open]  open the web app in your browser
   ghost-images version
 
 <image> is an address, or a file name such as harbour.jpg.
@@ -104,8 +110,9 @@ Usage:
 Settings, from the environment:
   GHOST_IMAGES_URL   the address of the site, for example https://blog.example
   GHOST_IMAGES_KEY   a Content API key, an Admin API key or a staff access token;
-                     needed by refresh, suggest, plan, apply and undo; the last
-                     three cannot use a Content API key
+                     needed by refresh, suggest, plan, apply and undo, and by
+                     serve to read your site; plan, apply and undo cannot use a
+                     Content API key
   GHOST_IMAGES_WRITE  set it to 1 to allow apply and undo to change your site
   GHOST_IMAGES_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
   MISTRAL_API_KEY           the key for models of Mistral
@@ -161,6 +168,8 @@ func (a App) dispatch(ctx context.Context, args []string) error {
 		return a.history(ctx, rest)
 	case "audit":
 		return a.audit(ctx, rest)
+	case "serve":
+		return a.serve(ctx, rest)
 	case "version", "--version":
 		return a.print(version.Version + "\n")
 	case "help", "--help", "-h":

@@ -1,0 +1,10 @@
+{{define "main"}}{{with .Data}}<h1>Get suggestions</h1>
+{{if .Places}}<p class="lede">{{count .Places "place"}} will be asked about, with <strong>{{.Model}}</strong>.</p>
+<p class="note">{{if .Receiver}}Images and the text around them{{if .Drafts}}, drafts included,{{end}} are sent to {{.Receiver}}.{{else}}The images and the text around them stay on this computer.{{end}}</p>
+{{else}}<p class="note">There is nothing to ask about: no place with a missing or weak alt text is without a suggestion.</p>{{end}}
+{{if .LeftOut}}<p class="hint">{{count .LeftOut "place"}} in drafts left out. Tick the drafts box to include them.</p>{{end}}
+<div class="actions">
+{{if .Places}}<form method="post" action="/suggest/start"><input type="hidden" name="model" value="{{.Model}}">{{if .Drafts}}<input type="hidden" name="drafts" value="1">{{end}}<input type="hidden" name="limit" value="{{.Limit}}"><button class="btn primary">Start</button></form>{{end}}
+<a class="btn" href="/suggest">Back</a>
+</div>
+{{end}}{{end}}

@@ -1,0 +1,17 @@
+{{define "main"}}<h1>Suggestions</h1>
+{{with .Data}}
+{{range .Notes}}<p class="note">{{.}}</p>{{end}}
+<div class="panel work"{{if .Running}} data-work data-id="{{.ID}}"{{end}}>
+<p>{{if .Running}}<span class="busy" aria-hidden="true"></span>{{end}}<strong data-line>{{.Line}}</strong></p>
+{{if .Total}}<progress value="{{.Done}}" max="{{.Total}}" aria-label="Places done">{{.Done}} of {{.Total}}</progress>
+{{else if .Running}}<progress aria-label="Reading the posts"></progress><p class="hint" data-reading>Reading the posts from your site.</p>{{end}}
+{{if .Running}}<p class="hint">Now: <span class="address" data-file>{{.File}}</span> </p><p class="hint" data-left>{{.Left}}</p>{{end}}
+<p><span data-added>{{.Added}}</span> new suggestion{{if ne .Added 1}}s{{end}}. <span data-failed>{{.Failed}}</span> failed.</p>
+{{if .Running}}{{template "stop" .}}<p class="visually-hidden" role="status" data-announce></p>{{end}}
+</div>
+<p><a class="btn primary" href="/review">Review the suggestions</a> {{if not .Running}}<a class="btn" href="/suggest">Get more</a>{{end}}</p>
+<h2{{if not .Failures}} hidden{{end}} data-failures-title>Failures</h2>
+{{if gt .Failed (len .Failures)}}<p class="hint">Only the latest {{len .Failures}} of {{.Failed}} are listed.</p>{{end}}
+<ul class="list failures" data-failures>{{range .Failures}}<li><span class="address">{{.File}}</span>: {{.Reason}}</li>{{end}}</ul>
+{{else}}<p class="lede">No run since the app started. <a href="/suggest">Get suggestions</a>.</p>{{end}}
+{{end}}

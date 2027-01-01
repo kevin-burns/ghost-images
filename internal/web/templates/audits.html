@@ -1,0 +1,7 @@
+{{define "main"}}<h1>What needs attention</h1>
+<div class="panel">{{range $row := .Data}}<div class="audit">
+<div><h2><a href="{{.Link}}">{{.Name}}</a></h2><p>{{.What}}</p></div>
+<div>{{if .Summary}}<svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="{{.Share}}" height="8"/></svg><p class="count">{{.Summary}}</p>{{else}}<p class="count">Not checked yet</p>{{end}}</div>
+<div>{{with .Check}}<form method="post" action="{{.}}"><button class="btn">Check{{if $row.Summary}} again{{end}}</button></form>{{end}}</div>
+</div>{{end}}</div>
+{{end}}

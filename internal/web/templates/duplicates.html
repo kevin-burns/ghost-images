@@ -1,0 +1,11 @@
+{{define "main"}}{{with .Data}}<p><a href="/audits">Audits</a> / duplicates</p><h1>Duplicates</h1>
+{{with .Work}}{{if .Running}}{{template "busy" .}}{{else if ne .State "done"}}<div class="panel" role="status"><p><strong>{{.Line}}</strong></p>{{range .Notes}}<p class="error">{{.}}</p>{{end}}</div>{{end}}{{end}}
+{{if not .Done}}<p class="lede">Not checked yet. It asks for the size of each file, and reads those of equal size.</p>{{end}}
+<form method="post" action="/audits/duplicates/check"><button class="btn">{{if .Done}}Check again{{else}}Check{{end}}</button></form>
+{{if .Done}}<p class="lede">Compared {{count .Checked "image"}}: {{count .Brokens "group"}} of the same file, {{.Unknowns}} of the same name only. Checked {{when .At}}.</p>
+{{template "coverage" .Coverage}}
+{{if .SameFile.Total}}<h2>Same file, uploaded more than once</h2>{{template "image-groups" .SameFile.Items}}{{template "pager" .SameFile}}{{end}}
+{{if .SameName.Total}}<h2>Same name, but not the same file as far as is known. Compare them yourself</h2>{{template "image-groups" .SameName.Items}}{{template "pager" .SameName}}{{end}}
+{{if .Unknown.Total}}<h2>Could not be read, so only the names were compared</h2>{{template "image-findings" .Unknown.Items}}{{template "pager" .Unknown}}{{end}}
+{{end}}
+{{end}}{{end}}

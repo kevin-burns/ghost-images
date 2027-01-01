@@ -1,0 +1,28 @@
+{{define "main"}}{{with .Data}}<h1>Review alt text</h1>
+<p class="lede">{{.Counts.Open}} open, {{.Counts.Accepted}} accepted, {{.Counts.Rejected}} rejected. <a href="/review/all">All suggestions</a> · <a href="/suggest">Get suggestions</a></p>
+{{if eq .Total 0}}<p class="note">There are no suggestions to review. <a href="/suggest">Get suggestions</a> from a model.</p>
+{{else if not .Item}}<p class="note">Nothing is open to review. You can change a decision in <a href="/review/all">all suggestions</a>.</p>
+{{else}}{{$d := .}}{{with .Item}}<div class="review">
+<div><div class="big">{{template "picture" $d.Picture}}</div>
+<p class="hint"><a class="address" href="/image?i={{.Image}}">{{$d.Picture.Name}}</a>{{with .Placement.Use.Caption}}. Caption: “{{.}}”{{end}}</p></div>
+<div class="panel">
+<p>{{template "post" .Placement.Document}}, {{role .Role}}</p>
+<dl class="fields"><dt>Alt text now</dt><dd>{{with .Placement.Use.Alt}}{{.}}{{else}}<span class="missing">None</span>{{end}}</dd>
+<dt>Suggested by</dt><dd>{{.By}}</dd><dt>State</dt><dd>{{.State}}</dd></dl>
+<form method="post" action="/review/{{.ID}}">
+<label for="alt">New alt text</label>
+<textarea id="alt" name="text" data-limit="{{$d.Limit}}" aria-describedby="length{{if $d.Error}} alt-error{{end}}"{{if $d.Error}} aria-invalid="true"{{end}}>{{$d.Text}}</textarea>
+{{with $d.Error}}<p class="error" id="alt-error" role="alert">{{.}}</p>{{end}}
+<p class="hint" id="length"><span data-count></span>At most {{$d.Limit}} characters.</p>
+<div class="actions">
+<button class="btn primary" name="action" value="accept" data-key="a">Accept <kbd>A</kbd></button>
+<button class="btn" name="action" value="edit">Accept my edit</button>
+<button class="btn" name="action" value="reject" data-key="r">Reject <kbd>R</kbd></button>
+{{with $d.Skip}}<a class="btn" href="{{.}}" data-key="s">Skip <kbd>S</kbd></a>{{end}}
+{{with $d.Back}}<a class="btn" href="{{.}}" data-key="b">Back <kbd>B</kbd></a>{{end}}
+</div>
+</form>
+</div></div>{{end}}{{end}}
+{{template "written-by"}}
+{{end}}{{end}}
+{{define "written-by"}}<p class="hint">Nothing is changed on your site. To write the accepted texts, run <code>ghost-images plan</code> in the terminal to see the changes, then <code>GHOST_IMAGES_WRITE=1 ghost-images apply</code>.</p>{{end}}

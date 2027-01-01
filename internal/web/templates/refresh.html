@@ -1,0 +1,7 @@
+{{define "main"}}<h1>Refresh</h1>
+{{with .Data}}
+{{if .Running}}{{template "busy" .}}<p class="hint">Reading takes a while on a large site. You can go on using the app.</p>
+{{else}}<div class="panel"><p><strong>{{.Line}}</strong> ({{when .Ended}})</p>{{range .Notes}}<p>{{.}}</p>{{end}}</div>
+<p><a class="btn primary" href="/">See the library</a></p>{{template "refresh-button" "Refresh again"}}{{end}}
+{{else}}<p class="lede">Reads what changed on your site into the local index.</p>{{template "refresh-button" "Refresh index"}}{{end}}
+{{end}}

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
@@ -24,6 +25,7 @@ import (
 	"github.com/kevin-burns/ghost-images/internal/index"
 	"github.com/kevin-burns/ghost-images/internal/library"
 	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/ghost-images/internal/web"
 	"github.com/kevin-burns/ghost-images/internal/webcheck"
 )
 
@@ -36,8 +38,8 @@ func main() {
 
 // run connects the adapters. It is the only place that knows them all.
 func run(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	web := webcheck.New()
-	return cli.App{
+	files := webcheck.New()
+	app := cli.App{
 		Connect: func() (library.Source, error) {
 			key, err := apiKey(getenv)
 			if err != nil {
@@ -67,9 +69,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		},
 		Upload:  ghost.UploadURL,
 		Storage: ghost.StorageOf,
-		Checker: web,
-		Files:   web,
-		Images:  web,
+		Checker: files,
+		Files:   files,
+		Images:  files,
 		Model: func(ctx context.Context, provider, name string) (suggest.LocatedModel, error) {
 			if provider == "mistral" {
 				m, err := describe.Mistral(describe.MistralURL, getenv("MISTRAL_API_KEY"), name)
@@ -114,7 +116,81 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		Stdin:  stdin,
 		Stdout: stdout,
 		Stderr: stderr,
-	}.Run(ctx, args)
+		Browse: browse,
+	}
+	app.Serve = func(ctx context.Context, port int, ready func(string)) error {
+		return web.Run(ctx, webConfig(app, getenv), port, ready)
+	}
+	return app.Run(ctx, args)
+}
+
+// webConfig gives the web app what the commands have, but nothing that can write to the site.
+func webConfig(app cli.App, getenv func(string) string) web.Config {
+	return web.Config{
+		Open: func(ctx context.Context, create bool) (web.Index, error) {
+			idx, err := app.Open(ctx, create)
+			if errors.Is(err, cli.ErrNoIndex) {
+				return nil, web.ErrNoIndex
+			}
+			if err != nil {
+				return nil, err
+			}
+			return idx, nil
+		},
+		Connect:   app.Connect,
+		Model:     app.Model,
+		Images:    app.Images,
+		Checker:   app.Checker,
+		Files:     app.Files,
+		Storage:   app.Storage,
+		Thumbnail: ghost.Thumbnail,
+		Redact:    redactor(getenv("GHOST_IMAGES_KEY"), getenv("MISTRAL_API_KEY")),
+		Now:       app.Now,
+	}
+}
+
+// redactor removes the keys from a text. The adapters do that already; this is a second guard
+// before anything reaches a browser.
+func redactor(keys ...string) func(string) string {
+	var pairs []string
+	for _, key := range keys {
+		// An Admin API key is an id and a secret, and the secret alone is enough to sign with.
+		_, secret, _ := strings.Cut(key, ":")
+		for _, s := range []string{key, secret} {
+			if s != "" {
+				pairs = append(pairs, s, "[key]")
+			}
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace
+}
+
+// browse opens address with the program that the system has for it. No shell sees the address.
+func browse(ctx context.Context, address string) error {
+	// Only the app's own address is ever handed to another program.
+	link, err := url.Parse(address)
+	if err != nil || link.Scheme != "http" || link.Hostname() != "127.0.0.1" {
+		return errors.New("that is not the address of the app")
+	}
+	// The browser may stay a child of that program, and must not end when this one does.
+	ctx = context.WithoutCancel(ctx)
+	var command *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		command = exec.CommandContext(ctx, "open")
+	case "windows":
+		command = exec.CommandContext(ctx, "rundll32", "url.dll,FileProtocolHandler")
+	default:
+		command = exec.CommandContext(ctx, "xdg-open")
+	}
+	// The address is added here because gosec takes only constants as arguments of a command,
+	// and this one is made at each launch. The check above is what limits it.
+	command.Args = append(command.Args, link.String())
+	if err := command.Start(); err != nil {
+		return err
+	}
+	go func() { _ = command.Wait() }() // nothing is done with how it ends
+	return nil
 }
 
 func apiKey(getenv func(string) string) (ghost.Key, error) {
