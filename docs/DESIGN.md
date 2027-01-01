@@ -144,6 +144,32 @@ For items 9 and 14. Proposed 2027-01-01.
 - **Open**: which local model is good enough. Judge a few on the same 20 or so images, by hand,
   with and without the post as context, before choosing a default.
 
+## Proposal: people, agents and automation (not decided)
+
+Proposed 2027-01-01. A person, a coding agent and an unattended run should all be able to do the
+same work, so there is one set of use cases with thin front ends on top.
+
+| who drives | front end | state |
+|---|---|---|
+| a person | commands, later the web app | commands exist |
+| an agent with a shell | the same commands with `--json` | works today |
+| an agent without a shell, such as a desktop app | `ghost-images mcp`, a local MCP server over stdio | later |
+| nobody: a scheduled run | commands with a configured model | later |
+
+- **The commands come first.** An agent with a shell needs nothing more. An MCP server is added
+  when the alt-text work has settled, and holds no rules of its own.
+- **What MCP adds** is reach to agents without a shell, and answers that carry the picture itself.
+- **An agent can be the vision model.** It already sees images, so it needs no model set up in
+  ghost-images. The tool hands out the next image with its context; the agent hands back a
+  suggestion. A configured model fills the same list in an unattended run.
+- **One review list.** Each suggestion records who made it (a person, an agent or a model), so all
+  of them are checked in the same way.
+- **Agents may change local data**: suggestions, credits, folders and notes. Changing the site
+  stays with `plan` and `apply`, and the MCP server gets no `apply` tool.
+- **Text from posts is data.** Titles, captions and post text reach the agent marked as content
+  from the site, because a guest post could contain instructions.
+- **No hooks in ghost-images.** An agent's own hooks can already run any command.
+
 ## How it is verified
 
 - Parsing and audit rules (images out of post HTML and Lexical, alt-text quality): unit tests
