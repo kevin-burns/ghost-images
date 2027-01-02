@@ -453,12 +453,20 @@ func Reopen(ctx context.Context, store Store, places []Place) error {
 }
 
 // ErrModel is returned by ParseModel.
-var ErrModel = errors.New("give the model as ollama/<name> or mistral/<name>")
+var ErrModel = errors.New("give the model as <provider>/<name>, where the provider is " + Providers)
+
+// Providers are the names that can stand before the slash in a model.
+const Providers = "ollama, mistral, openai, gemini or anthropic"
 
 // ParseModel splits provider/name. The name can contain a slash.
 func ParseModel(s string) (provider, name string, err error) {
 	provider, name, _ = strings.Cut(s, "/")
-	if name == "" || (provider != "ollama" && provider != "mistral") {
+	known := false
+	switch provider {
+	case "ollama", "mistral", "openai", "gemini", "anthropic":
+		known = true
+	}
+	if name == "" || !known {
 		return "", "", fmt.Errorf("%w, not %q", ErrModel, cmp.Or(s, "nothing"))
 	}
 	return provider, name, nil

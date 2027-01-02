@@ -159,7 +159,7 @@ func TestMistral(t *testing.T) {
 	defer s.Close()
 	model := func() *Model {
 		t.Helper()
-		m, err := Mistral(s.URL, key, "m")
+		m, err := Keyed["mistral"].connect(s.URL, key, "m")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,7 +190,7 @@ func TestMistral(t *testing.T) {
 		status       int
 		answer, want string
 	}{
-		{401, `{"detail":"Unauthorized: ` + key + `"}`, "401: Unauthorized: [key]"},
+		{401, `{"detail":"Unauthorized: ` + key + `"}`, "the key was not accepted; check MISTRAL_API_KEY"},
 		{422, `{"message":{"detail":[{"msg":"bad"}]}}`, "bad"},
 		{500, `oops`, "500"},
 		{302, ``, "302"},
@@ -204,7 +204,7 @@ func TestMistral(t *testing.T) {
 			t.Errorf("%d %s: got %v", tt.status, tt.answer, err)
 		}
 	}
-	if _, err := Mistral(s.URL, "", "m"); err == nil || !strings.Contains(err.Error(), "MISTRAL_API_KEY") {
+	if _, err := Keyed["mistral"].Model("", "m"); err == nil || !strings.Contains(err.Error(), "MISTRAL_API_KEY") {
 		t.Errorf("no key: %v", err)
 	}
 }

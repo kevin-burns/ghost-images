@@ -5,7 +5,6 @@ package describe
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,11 +51,17 @@ func (m *Model) Ask(ctx context.Context, question string, image suggest.Image) (
 // api is one server. Its key, if it has one, is removed from every error.
 type api struct {
 	name, base, key string
-	http            *http.Client
+	// header has what a provider needs beside the key. keyHeader is where the key goes, if it is not
+	// the usual Authorization.
+	header    map[string]string
+	keyHeader string
+	// keyVariable is the setting that holds the key, for the error about a wrong one.
+	keyVariable string
+	http        *http.Client
 }
 
 func newAPI(name, base, key string) api {
-	return api{name, strings.TrimRight(base, "/"), key, &http.Client{
+	return api{name: name, base: strings.TrimRight(base, "/"), key: key, http: &http.Client{
 		// A key or a draft must not follow a redirect to another server.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
@@ -87,7 +92,13 @@ func (a api) call(ctx context.Context, limit time.Duration, path string, body, o
 		return fmt.Errorf("%s: the address cannot be used", a.name)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if a.key != "" {
+	for name, value := range a.header {
+		req.Header.Set(name, value)
+	}
+	switch {
+	case a.keyHeader != "":
+		req.Header.Set(a.keyHeader, a.key)
+	case a.key != "":
 		req.Header.Set("Authorization", "Bearer "+a.key)
 	}
 	res, err := a.http.Do(req)
@@ -102,6 +113,10 @@ func (a api) call(ctx context.Context, limit time.Duration, path string, body, o
 	if err != nil {
 		return fmt.Errorf("%s: read the answer: %w", a.name, err)
 	}
+	if res.StatusCode == http.StatusUnauthorized && a.key != "" {
+		// OpenAI's own message repeats a part of the key.
+		return statusError{res.StatusCode, fmt.Sprintf("%s answered 401: the key was not accepted; check %s", a.name, a.keyVariable)}
+	}
 	if res.StatusCode != http.StatusOK {
 		return statusError{res.StatusCode, fmt.Sprintf("%s answered %d: %s", a.name, res.StatusCode, a.reason(data))}
 	}
@@ -113,6 +128,10 @@ func (a api) call(ctx context.Context, limit time.Duration, path string, body, o
 
 // reason finds the explanation in an error answer.
 func (a api) reason(body []byte) string {
+	var list []json.RawMessage
+	if json.Unmarshal(body, &list) == nil && len(list) > 0 {
+		body = list[0] // Google puts some errors in a list
+	}
 	var e struct {
 		Error   json.RawMessage `json:"error"`
 		Message json.RawMessage `json:"message"`
@@ -121,7 +140,15 @@ func (a api) reason(body []byte) string {
 	text := ""
 	if json.Unmarshal(body, &e) == nil {
 		for _, part := range []json.RawMessage{e.Error, e.Message, e.Detail} {
-			if text == "" && json.Unmarshal(part, &text) != nil {
+			if text != "" || json.Unmarshal(part, &text) == nil {
+				continue
+			}
+			var inner struct {
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(part, &inner) == nil && inner.Message != "" {
+				text = inner.Message
+			} else {
 				text = string(part)
 			}
 		}
@@ -211,7 +238,10 @@ func Ollama(ctx context.Context, address, name string) (*Model, error) {
 		if err := a.call(ctx, answerTimeout, "/api/chat", r, &answer); err != nil {
 			return "", err
 		}
-		return complete(answer.Message.Content, answer.DoneReason)
+		if answer.DoneReason == "length" {
+			return "", errCutOff
+		}
+		return answer.Message.Content, nil
 	}
 	return m, nil
 }
@@ -244,80 +274,6 @@ func leastThinking(values []any) any {
 	return values[0]
 }
 
-// complete refuses an answer that was cut off, which is often empty: the model used all its
-// room for thinking.
-func complete(text, reason string) (string, error) {
-	if reason == "length" {
-		return "", fmt.Errorf("the model did not finish its answer within %d tokens", maxTokens)
-	}
-	return text, nil
-}
-
-// MistralURL is the address of Mistral's API.
-const MistralURL = "https://api.mistral.ai"
-
-// Mistral returns a model of Mistral's API.
-func Mistral(address, key, name string) (*Model, error) {
-	if key == "" {
-		return nil, errors.New("set MISTRAL_API_KEY to use a model of Mistral")
-	}
-	a := newAPI("Mistral", address, key)
-	type request struct {
-		Model     string `json:"model"`
-		MaxTokens int    `json:"max_tokens"`
-		// Low is the one value that GLM 5.3 Flash, Mistral 5 Nano and Mistral Large 4 all take.
-		// Without it they think for thousands of tokens. Older models refuse it. There is no
-		// temperature, because Mistral 5 Nano refuses that.
-		ReasoningEffort string           `json:"reasoning_effort,omitempty"`
-		Messages        []map[string]any `json:"messages"`
-	}
-	effort := "low"
-	ask := func(ctx context.Context, question string, image suggest.Image) (string, error) {
-		r := request{Model: name, MaxTokens: maxTokens, ReasoningEffort: effort, Messages: []map[string]any{{"role": "user", "content": []map[string]any{
-			{"type": "text", "text": question},
-			{"type": "image_url", "image_url": "data:" + image.Type + ";base64," + base64.StdEncoding.EncodeToString(image.Data)},
-		}}}}
-		var answer struct {
-			Choices []struct {
-				Message struct {
-					Content json.RawMessage `json:"content"`
-				} `json:"message"`
-				FinishReason string `json:"finish_reason"`
-			} `json:"choices"`
-		}
-		err := a.call(ctx, answerTimeout, "/v1/chat/completions", r, &answer)
-		if s, ok := errors.AsType[statusError](err); ok && s.code == http.StatusBadRequest && r.ReasoningEffort != "" && strings.Contains(s.message, "reasoning_effort") {
-			effort, r.ReasoningEffort = "", "" // this model does not know the setting
-			err = a.call(ctx, answerTimeout, "/v1/chat/completions", r, &answer)
-		}
-		if err != nil {
-			return "", err
-		}
-		if len(answer.Choices) == 0 {
-			return "", errors.New("Mistral: the answer is empty")
-		}
-		return complete(content(answer.Choices[0].Message.Content), answer.Choices[0].FinishReason)
-	}
-	return &Model{name: "mistral/" + name, where: "Mistral", ask: ask}, nil
-}
-
-// content is a text, or a list of parts when the model also sends its reasoning.
-func content(raw json.RawMessage) string {
-	var text string
-	if json.Unmarshal(raw, &text) == nil {
-		return text
-	}
-	var parts []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &parts) != nil {
-		return ""
-	}
-	for _, p := range parts {
-		if p.Type == "text" {
-			text += p.Text
-		}
-	}
-	return text
-}
+// errCutOff is for an answer that was cut off, which is often empty: the model used all its room
+// for thinking.
+var errCutOff = fmt.Errorf("the model did not finish its answer within %d tokens", maxTokens)

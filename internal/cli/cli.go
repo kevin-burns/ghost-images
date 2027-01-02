@@ -113,9 +113,11 @@ Settings, from the environment:
                      Content API key
   GHOST_IMAGES_WRITE  set it to 1 to allow apply and undo to change your site
   GHOST_IMAGES_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
-  MISTRAL_API_KEY           the key for models of Mistral
+  MISTRAL_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, ANTHROPIC_API_KEY
+                     the key for models of that provider; only the one you use
 
-<model> is ollama/<name> or mistral/<name>, and is remembered for this site.
+<model> is <provider>/<name>, and is remembered for this site. The providers are
+ollama, mistral, openai, gemini and anthropic.
 `
 
 // mistake is an error in the command line, as opposed to a command that failed.
@@ -688,7 +690,7 @@ func (a App) auditDuplicates(ctx context.Context, idx Index, cov library.Coverag
 		b.WriteString("Could not be read, so only the names were compared:\n\n")
 		writeImages(&b, report.Unknown)
 	}
-	fmt.Fprintf(&b, "Compared %s: %d groups of the same file, %d of the same name only.\n%s",
+	fmt.Fprintf(&b, "Compared %s. Groups of the same file: %d. Groups of the same name only: %d.\n%s",
 		countImages(report.Checked), len(report.SameFile), len(report.SameName), describe(cov))
 	return a.print(b.String())
 }

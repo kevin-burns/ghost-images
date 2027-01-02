@@ -250,6 +250,7 @@ func TestListLeavesOutWhatIsDone(t *testing.T) {
 func TestParseModel(t *testing.T) {
 	for in, want := range map[string][2]string{
 		"ollama/gemma4:12b-mlx": {"ollama", "gemma4:12b-mlx"}, "ollama/hf.co/x/y:Q4": {"ollama", "hf.co/x/y:Q4"}, "mistral/zai-glm-5-3-flash": {"mistral", "zai-glm-5-3-flash"},
+		"openai/a": {"openai", "a"}, "gemini/a": {"gemini", "a"}, "anthropic/a": {"anthropic", "a"},
 		"": {}, "gemma4": {}, "ollama/": {}, "other/x": {},
 	} {
 		p, n, err := ParseModel(in)

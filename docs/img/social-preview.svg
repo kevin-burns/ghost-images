@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#1f2225"/>
+  <rect width="1280" height="6" fill="#e0313f"/>
+
+  <text x="72" y="170" font-family="Menlo" font-weight="bold" font-size="76" fill="#f5f7fa">ghost-images</text>
+  <text font-family="Helvetica Neue, Helvetica, Arial" font-size="34" fill="#d6dbdf">
+    <tspan x="72" y="240">The images on your Ghost site,</tspan>
+    <tspan x="72" y="284">where each one is used, and</tspan>
+    <tspan x="72" y="328">which ones need attention.</tspan>
+  </text>
+  <text font-family="Helvetica Neue, Helvetica, Arial" font-size="22" fill="#a3acb3">
+    <tspan x="72" y="400">Alt text, social cards, broken images, duplicates.</tspan>
+    <tspan x="72" y="430">Command line and local web app.</tspan>
+    <tspan x="72" y="476">Independent project, not affiliated with Ghost.</tspan>
+  </text>
+  <text x="72" y="580" font-family="Menlo" font-size="22" fill="#c9b27a">brew install kevin-burns/tap/ghost-images</text>
+
+  <rect x="684" y="66" width="540" height="454" rx="10" fill="#111314"/>
+  <text x="708" y="102" font-family="Menlo" font-size="13" fill="#c9b27a">01A</text>
+  <svg x="708" y="110" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#aeb8bd"/><circle cx="116" cy="28" r="11" fill="#e9eef1"/><path d="M0 62h156v42H0z" fill="#66747c"/><path d="M0 62 34 40l22 14 16-8 20 16z" fill="#3b464d"/><path d="M92 76h34l-7 9H99z" fill="#20272b"/><path d="M108 74V50l16 24z" fill="#e9eef1"/></svg>
+  <text x="876" y="102" font-family="Menlo" font-size="13" fill="#c9b27a">02A</text>
+  <svg x="876" y="110" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#59666d"/><circle cx="78" cy="42" r="19" fill="#d3d9dd"/><path d="M38 104c0-26 18-36 40-36s40 10 40 36z" fill="#20272b"/></svg>
+  <text x="1044" y="102" font-family="Menlo" font-size="13" fill="#c9b27a">03A</text>
+  <svg x="1044" y="110" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#8b979d"/><path d="M0 86h156v18H0z" fill="#2b3439"/><path d="M68 86 73 32h14l5 54z" fill="#e9eef1"/><path d="M71 53h18l1 11H70z" fill="#59666d"/><path d="M71 22h18v10H71z" fill="#20272b"/><path d="M89 27 156 8v34z" fill="#c9d0d3" opacity=".55"/></svg>
+  <text x="708" y="244" font-family="Menlo" font-size="13" fill="#c9b27a">04A</text>
+  <svg x="708" y="252" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#d3d9dd"/><path d="M0 84h156v20H0z" fill="#66747c"/><path d="M36 20 58 84H14zM80 34l18 50H62zM122 12l25 72H97z" fill="#2b3439"/></svg>
+  <text x="876" y="244" font-family="Menlo" font-size="13" fill="#c9b27a">05A</text>
+  <svg x="876" y="252" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#aeb8bd"/><path d="M0 24h34v80H0zM40 42h28v62H40zM104 34h22v70h-22zM130 14h26v90h-26z" fill="#3b464d"/><path d="M68 104 84 62h6l14 42z" fill="#d3d9dd"/><path d="M8 34h8v9H8zM20 34h8v9h-8zM8 52h8v9H8zM138 26h9v9h-9zM138 46h9v9h-9zM48 54h7v8h-7z" fill="#c9b27a"/></svg>
+  <text x="1044" y="244" font-family="Menlo" font-size="13" fill="#c9b27a">06A</text>
+  <svg x="1044" y="252" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#c9d0d3"/><path d="M0 74 42 30l30 32 24-22 60 46v18H0z" fill="#7c8990"/><path d="M0 88 50 62l40 22 30-14 36 18v16H0z" fill="#3b464d"/></svg>
+  <text x="708" y="386" font-family="Menlo" font-size="13" fill="#c9b27a">07A</text>
+  <svg x="708" y="394" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#3b464d"/><path d="M0 78h156v26H0z" fill="#20272b"/><path d="M52 42h46v26c0 9-7 14-15 14H67c-8 0-15-5-15-14z" fill="#d3d9dd"/><path d="M98 50h8c12 0 12 20 0 20h-8" fill="none" stroke="#d3d9dd" stroke-width="5"/><path d="M67 34c-5-7 5-9 0-16M83 34c-5-7 5-9 0-16" fill="none" stroke="#8b979d" stroke-width="3"/></svg>
+  <text x="876" y="386" font-family="Menlo" font-size="13" fill="#c9b27a">08A</text>
+  <svg x="876" y="394" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#c9d0d3"/><path d="M0 78h156v26H0z" fill="#7c8990"/><path d="M0 64h156v7H0zM38 26h7v56h-7zM111 26h7v56h-7z" fill="#20272b"/><path d="M0 50Q24 46 41 28q37 62 74 0 17 18 41 22" fill="none" stroke="#20272b" stroke-width="3"/></svg>
+  <text x="1044" y="386" font-family="Menlo" font-size="13" fill="#c9b27a">09A</text>
+  <svg x="1044" y="394" width="156" height="104" viewBox="0 0 156 104"><rect width="156" height="104" fill="#20272b"/><circle cx="52" cy="36" r="17" fill="#e9eef1"/><circle cx="60" cy="31" r="15" fill="#20272b"/><path d="M0 82q39-22 78-4t78-8v34H0z" fill="#59666d"/><circle cx="112" cy="24" r="1.8" fill="#e9eef1"/><circle cx="132" cy="44" r="1.5" fill="#e9eef1"/><circle cx="92" cy="50" r="1.5" fill="#e9eef1"/></svg>
+  <path d="M884.0 196.0C846.0 142.0 904.0 96.0 968.0 99.0C1038.0 102.0 1058.0 152.0 1032.0 192.0C1006.0 230.0 914.0 232.0 874.0 184.0" fill="none" stroke="#e0313f" stroke-width="5" stroke-linecap="round"/>
+  <g transform="rotate(-4 997.0 114)"><rect x="968" y="100" width="70" height="26" rx="4" fill="#b81c2a"/><text x="1003.0" y="118" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial" font-weight="bold" font-size="16" fill="#fff">No alt</text></g>
+  <path d="M1052.0 338.0C1014.0 284.0 1072.0 238.0 1136.0 241.0C1206.0 244.0 1226.0 294.0 1200.0 334.0C1174.0 372.0 1082.0 374.0 1042.0 326.0" fill="none" stroke="#e0313f" stroke-width="5" stroke-linecap="round"/>
+  <g transform="rotate(-4 1151.5 256)"><rect x="1109" y="242" width="97" height="26" rx="4" fill="#b81c2a"/><text x="1157.5" y="260" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial" font-weight="bold" font-size="16" fill="#fff">File name</text></g>
+</svg>

@@ -73,8 +73,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		Files:   files,
 		Images:  files,
 		Model: func(ctx context.Context, provider, name string) (suggest.LocatedModel, error) {
-			if provider == "mistral" {
-				m, err := describe.Mistral(describe.MistralURL, getenv("MISTRAL_API_KEY"), name)
+			if p, ok := describe.Keyed[provider]; ok {
+				m, err := p.Model(getenv(p.KeyVariable), name)
 				if err != nil {
 					return nil, err
 				}
@@ -123,6 +123,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	return app.Run(ctx, args)
 }
 
+// secrets are the values that must not reach a browser.
+func secrets(getenv func(string) string) []string {
+	keys := []string{getenv("GHOST_IMAGES_KEY")}
+	for _, p := range describe.Keyed {
+		keys = append(keys, getenv(p.KeyVariable))
+	}
+	return keys
+}
+
 // webConfig gives the web app what the commands have, but nothing that can write to the site.
 func webConfig(app cli.App, getenv func(string) string) web.Config {
 	return web.Config{
@@ -144,7 +153,7 @@ func webConfig(app cli.App, getenv func(string) string) web.Config {
 		Storage:   app.Storage,
 		Build:     version.Current(),
 		Thumbnail: ghost.Thumbnail,
-		Redact:    redactor(getenv("GHOST_IMAGES_KEY"), getenv("MISTRAL_API_KEY")),
+		Redact:    redactor(secrets(getenv)...),
 		Now:       app.Now,
 	}
 }
