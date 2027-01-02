@@ -200,14 +200,19 @@ func (it item) document(kind library.Kind) library.Document {
 
 // browse reads all pages of a query on a resource. Sorting by id keeps the pages stable while it reads,
 // and the final count shows whether something was added or removed meanwhile.
-func (c *Client) browse(ctx context.Context, resource string, q url.Values) iter.Seq2[item, error] {
+//
+// With a Content API key, Ghost counts tags that it does not send: one site had 17 and sent 13,
+// each time. So for a resource other than posts and pages, fewer than the count is no error with
+// such a key. Nothing is called unused then anyway; see SeesEverything.
+func (c *Client) browse(ctx context.Context, name string, q url.Values) iter.Seq2[item, error] {
 	return func(yield func(item, error) bool) {
-		fail := func(err error) { yield(item{}, fmt.Errorf("read %s: %w", resource, err)) }
+		fail := func(err error) { yield(item{}, fmt.Errorf("read %s: %w", name, err)) }
 		q.Set("order", "id asc")
-		seen := 0
+		holdsBack := !c.key.isAdmin() && !slices.ContainsFunc(resources, func(r resource) bool { return r.name == name })
+		seen, first := 0, 0
 		for page := 1; ; page++ {
 			q.Set("page", strconv.Itoa(page))
-			body, err := c.get(ctx, resource, q)
+			body, err := c.get(ctx, name, q)
 			if err != nil {
 				fail(err)
 				return
@@ -223,8 +228,8 @@ func (c *Client) browse(ctx context.Context, resource string, q url.Values) iter
 			var items []item
 			parts := map[string]json.RawMessage{}
 			err = errors.Join(json.Unmarshal(body, &part), json.Unmarshal(body, &parts))
-			if err == nil && parts[resource] != nil {
-				err = json.Unmarshal(parts[resource], &items)
+			if err == nil && parts[name] != nil {
+				err = json.Unmarshal(parts[name], &items)
 			}
 			if err != nil {
 				fail(fmt.Errorf("the answer is not JSON from Ghost; is a login page or proxy in front of the site? (%w)", err))
@@ -241,8 +246,11 @@ func (c *Client) browse(ctx context.Context, resource string, q url.Values) iter
 				}
 			}
 			next, total := part.Meta.Pagination.Next, part.Meta.Pagination.Total
+			if page == 1 {
+				first = total
+			}
 			if next == nil {
-				if seen != total {
+				if seen != total && (!holdsBack || seen > total || total != first) {
 					fail(fmt.Errorf("got %d of %d; the site may have changed during the read, so try again", seen, total))
 				}
 				return
