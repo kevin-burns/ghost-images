@@ -103,25 +103,38 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 			if getenv("ALTSHEET_WRITE") != "1" {
 				return nil, errors.New("writing to your site is locked; set ALTSHEET_WRITE=1 to allow it")
 			}
-			key, err := apiKey(getenv)
-			if err != nil {
-				return nil, err
-			}
-			e, err := ghost.NewEditor(getenv("ALTSHEET_URL"), key, cards)
-			if err != nil {
-				return nil, err
-			}
-			return e, nil
+			return editor(getenv, cards)
 		},
 		Now:    time.Now,
 		Stdin:  stdin,
 		Stdout: stdout,
 		Stderr: stderr,
 	}
-	app.Serve = func(ctx context.Context, port int, ready func(string)) error {
-		return web.Run(ctx, webConfig(app, getenv), port, ready)
+	app.Serve = func(ctx context.Context, port int, write bool, ready func(string)) error {
+		cfg := webConfig(app, getenv)
+		// The app has its own permission, given on the command line at each start. Without it,
+		// the app gets nothing that can write.
+		if write {
+			cfg.Editor = func(cards bool) (change.Writer, error) { return editor(getenv, cards) }
+			if _, err := cfg.Editor(false); err != nil { // better said here than on a page
+				return err
+			}
+		}
+		return web.Run(ctx, cfg, port, ready)
 	}
 	return app.Run(ctx, args)
+}
+
+func editor(getenv func(string) string, cards bool) (change.Writer, error) {
+	key, err := apiKey(getenv)
+	if err != nil {
+		return nil, err
+	}
+	e, err := ghost.NewEditor(getenv("ALTSHEET_URL"), key, cards)
+	if err != nil {
+		return nil, err
+	}
+	return e, nil
 }
 
 // withOldNames also reads the settings by the names they had when Altsheet was ghost-images. A
@@ -159,6 +172,7 @@ func webConfig(app cli.App, getenv func(string) string) web.Config {
 			return idx, nil
 		},
 		Connect:   app.Connect,
+		Planner:   app.Planner,
 		Model:     app.Model,
 		Images:    app.Images,
 		Checker:   app.Checker,

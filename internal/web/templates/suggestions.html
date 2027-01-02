@@ -9,5 +9,5 @@
 <button class="btn" name="action" value="reject" aria-describedby="t{{.ID}}">Reject</button>
 <a class="btn" href="{{at "/review"}}?id={{.ID}}" aria-describedby="t{{.ID}}">Open</a></form></li>{{end}}</ul>
 {{template "pager" .Items}}
-<p class="hint">Nothing is changed on your site. To write the accepted texts, run <code>altsheet plan</code>, then <code>ALTSHEET_WRITE=1 altsheet apply</code>.</p>
+<p class="hint">A decision here changes nothing on your site. <a href="{{at "/changes"}}">Changes</a> shows what the accepted texts would change.</p>
 {{end}}{{end}}

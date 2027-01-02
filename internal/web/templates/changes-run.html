@@ -1,0 +1,28 @@
+{{define "main"}}{{with .Data}}<div class="narrow">{{if .Work}}{{with .Work}}<h1>Writing alt texts</h1>
+<div class="panel work" data-work data-id="{{.ID}}" data-status="{{at "/work/status"}}">
+<p><span class="busy" aria-hidden="true"></span><strong data-line>{{.Line}}</strong></p>
+<progress{{if .Total}} value="{{.Done}}" max="{{.Total}}"{{end}} aria-label="Posts done" data-label="Posts done"></progress>
+<p class="hint"{{if not .File}} hidden{{end}} data-now>Now: <span data-file>{{.File}}</span></p><p class="hint" data-left>{{.Left}}</p>
+{{template "stop" .}}<p class="hint">A stop waits until the current post is finished.</p>
+<p class="visually-hidden" role="status" data-announce></p></div>
+<p class="note">You can close the browser, and the run goes on. Do not end the program in the terminal.</p>{{end}}
+{{else if .Outcome}}{{with .Outcome}}
+<h1 tabindex="-1" autofocus>{{if .Problem}}The run stopped at a problem
+{{- else if .Stopped}}Stopped. {{if .Written}}{{count .Done.Texts "alt text"}} written to {{.Done.Places}}{{else}}Nothing was written{{end}}
+{{- else if not .Written}}Nothing was written
+{{- else if .Undoes}}Write {{.Undoes}} taken back
+{{- else}}{{count .Done.Texts "alt text"}} written to {{.Done.Places}}{{end}}</h1>
+{{if .Problem}}<p class="lede">{{if .Written}}{{count .Done.Texts "alt text"}} written to {{.Done.Places}}.{{else if not .Unknown}}Nothing was written.{{end}}</p><p class="error">{{.Problem}}</p>
+{{else if and .Undoes .Written}}<p class="lede">{{count .Done.Texts "old alt text"}} on your site again. The copy from before is kept.</p>
+{{else if .Written}}<p class="lede">Altsheet checked each answer: the new texts are on your site. The copies from before are kept.</p>{{end}}
+{{with .NotRefreshed}}<div class="panel why"><p><strong>The library could not be refreshed after the run.</strong> Refresh it before you look at the changes again. {{.}}</p>{{if not $.Work}}{{template "refresh-button" "Refresh"}}{{end}}</div>{{end}}
+{{range .Unknown}}<section class="panel why bad"><h2>Not known: {{template "post" .Document}}</h2>
+<p>Your site did not confirm the write, and the new texts were not there when Altsheet looked again. Your site may still finish it. Wait a moment and refresh. The Changes page then lists what is still missing.</p>
+<div class="actions">{{if not $.Work}}{{template "refresh-button" "Refresh"}}{{end}}<a class="btn" href="{{at (copied .Record)}}">Show the copy from before</a></div></section>{{end}}
+{{if .Left}}<section class="panel why"><h2>Left out during the run</h2><ul class="plain">{{range .Left}}<li>{{template "post" .Document}}, {{count .Texts "alt text"}}: {{.Reason}}</li>{{end}}</ul></section>{{end}}
+{{if .NotReached}}<section class="panel why"><h2>Not reached</h2><p>Nothing was written to these.{{if not .Undoes}} Their texts stay accepted.{{end}}</p>
+<ul class="plain">{{range .NotReached}}<li>{{template "post" .Document}}: {{count .Texts "alt text"}}</li>{{end}}</ul></section>{{end}}
+{{if .Written}}<h2>Written</h2><table class="history"><thead><tr><th scope="col">Write</th><th scope="col">Post or page</th><th scope="col">Alt texts</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+{{range .Written}}<tr><td data-label="Write">{{.Record}}</td><td>{{template "post" .Document}}</td><td data-label="Alt texts:">{{.Texts}}</td><td>{{if $.Write}}<a class="btn" href="{{at (undoing .Record)}}">Undo<span class="visually-hidden"> write {{.Record}}</span>…</a>{{end}}</td></tr>{{end}}</tbody></table>{{end}}
+<div class="actions">{{if .Undoes}}{{else if or .NotReached .Left .Unknown}}<a class="btn" href="{{at "/changes"}}">See the changes again</a>{{end}}<a class="btn" href="{{at "/history"}}">Show the history</a></div>
+{{end}}{{else}}<h1>Writing alt texts</h1><p class="lede">No run since the app started. <a href="{{at "/changes"}}">See the changes</a>.</p>{{end}}</div>{{end}}{{end}}

@@ -17,6 +17,8 @@ const (
 	checking   kind = "broken-images"
 	comparing  kind = "duplicates"
 	suggesting kind = "suggestions"
+	planning   kind = "plan"
+	writes     kind = "writing"
 )
 
 // name says what work of this kind is doing.
@@ -30,6 +32,10 @@ func (k kind) name() string {
 		return "Comparing images"
 	case suggesting:
 		return "Asking for suggestions"
+	case planning:
+		return "Reading the posts from your site"
+	case writes:
+		return "Writing alt texts"
 	}
 	return string(k)
 }
@@ -43,6 +49,10 @@ func (k kind) path() string {
 		return "/audits/" + string(k)
 	case suggesting:
 		return "/suggest/run"
+	case planning:
+		return "/changes"
+	case writes:
+		return "/changes/run"
 	}
 	return "/"
 }
@@ -64,6 +74,9 @@ const (
 	enoughToGuess = 5
 	// closeTimeout is how long work gets to end when the program does.
 	closeTimeout = 5 * time.Second
+	// writeCloseTimeout is the same for a run that writes. It must finish the post it is at, and
+	// learn and record what became of it. Each of those steps has a limit of its own.
+	writeCloseTimeout = 4 * time.Minute
 )
 
 // failure is an item that work could not deal with.
@@ -269,6 +282,10 @@ func snapshot(w *job) (status, bool) {
 func (j *jobs) close() error {
 	j.mu.Lock() // so that no work starts between its check and the wait below
 	j.cancel()
+	limit := closeTimeout
+	if j.latest != nil && j.latest.Running() && j.latest.Kind == writes {
+		limit = writeCloseTimeout
+	}
 	j.mu.Unlock()
 	ended := make(chan struct{})
 	go func() {
@@ -278,7 +295,7 @@ func (j *jobs) close() error {
 	select {
 	case <-ended:
 		return nil
-	case <-time.After(closeTimeout):
+	case <-time.After(limit):
 		return errors.New("work that was going on did not stop in time")
 	}
 }

@@ -1,0 +1,41 @@
+{{define "main"}}{{with .Data}}{{$d := .}}
+{{if .Changed}}<div class="panel why" role="alert"><p><strong>Nothing was written, because the plan has changed.</strong>{{if .Differs}} It is different for {{range $i, $t := .Differs}}{{if $i}}, {{end}}“{{$t}}”{{end}}.{{end}} This is the new plan.</p></div>{{end}}
+{{if .Waiting}}<h1>Changes</h1>{{template "later" $.Work}}
+{{else if and .Reading .Reading.Running}}<h1>Changes</h1>
+<div class="narrow"><div class="panel work" data-work data-id="{{.Reading.ID}}" data-status="{{at "/work/status"}}">
+<p><span class="busy" aria-hidden="true"></span><strong data-line>{{.Reading.Line}}</strong> <span data-left>{{.Reading.Left}}</span></p>
+<progress{{if .Reading.Total}} value="{{.Reading.Done}}" max="{{.Reading.Total}}"{{end}} aria-label="Posts read" data-label="Posts read"></progress>
+<p class="hint">Nothing is written.</p>
+{{template "stop" .Reading}}<p class="visually-hidden" role="status" data-announce></p>
+</div></div>
+{{else if .Reading}}<h1>Changes</h1><p class="lede">{{count .Accepted "accepted alt text"}} waiting, but there is no plan for them yet.</p>{{template "ended" .Reading}}{{template "read-posts"}}
+{{else if not .Plan}}<h1>Nothing to write</h1><p class="lede">No accepted alt text is waiting.</p>
+<div class="actions"><a class="btn primary" href="{{at "/review"}}">Review alt text</a><a class="btn" href="{{at "/history"}}">Show the history</a></div>
+{{else}}
+<h1>{{if .Texts}}{{count .Texts "new alt text"}} for {{.Places}}{{else}}Nothing to write now{{end}}</h1>
+<p class="lede">You accepted these texts. Altsheet read the posts from your site at {{when .At}}, and changes nothing but alt text.{{if .LeftCount}} <a href="#left">{{count .LeftCount "alt text"}} left out</a>.{{end}}</p>
+{{if .Replace}}{{template "option" (option "replace" "0" "Weak alt texts are replaced too." "Keep weak alt texts")}}{{end}}
+{{if .Cards}}{{template "option" (option "cards" "0" "Alt texts in HTML and Markdown cards are changed too." "Leave cards alone")}}{{end}}
+{{if .Texts}}{{if $.Write}}<div class="go"><a class="btn live" href="{{at "/changes/confirm"}}">Write {{count .Texts "alt text"}}…</a><span class="hint">You confirm on the next page.</span></div>
+{{else}}<div class="note go-read"><p>This app was started without permission to write. To write these alt texts, stop it in the terminal with Ctrl-C and start it like this:</p><p><code>altsheet serve --write</code></p></div>{{end}}{{end}}
+{{range .Items.Items}}<section class="panel post"><h2>{{template "post" .Document}}</h2>
+<ul class="changes">{{range .Rows}}{{template "change" .}}{{end}}</ul></section>{{end}}
+{{template "pager" .Items}}
+{{if .Left}}<h2 id="left">Left out</h2>
+{{range .Left}}<section class="panel why">
+{{if eq .Why "weak"}}<h3>It has a weak alt text already</h3><p>You accepted a better one. Altsheet keeps the old text unless you ask for this.</p>{{template "option-button" (option "replace" "1" "" "Replace weak alt texts too")}}
+{{else if eq .Why "cards"}}<h3>It is in an HTML or Markdown card</h3><p>There the alt text is part of text that you wrote. Altsheet can change the alt text in the card and nothing else in it.</p>{{template "option-button" (option "cards" "1" "" "Change alt texts in cards too")}}
+{{else if eq .Why "stale"}}<h3>The post has changed since the last refresh</h3><p>You accepted the text for the post as it was. Refresh, then look at the new plan.</p>{{template "refresh-button" "Refresh"}}
+{{else}}<h3>Altsheet cannot write it</h3>{{end}}
+{{$why := .Why}}<ul class="changes">{{range .Rows}}<li>{{template "shot" .}}<div class="texts">
+<p class="old">Stays: {{if .Old}}{{.Old}}{{else}}<span class="missing">No alt text</span>{{end}}</p>
+{{with .New}}<p class="new">Accepted, not written: {{.}}</p>{{end}}
+{{if not $why}}<p>{{.Reason}}</p>{{end}}
+<p class="hint">{{template "post" .Document}}, <span class="address">{{.Picture.Name}}</span>, {{role .Role}}{{with .Edit}}. <a href="{{at .}}">Change the text</a>{{end}}</p></div></li>{{end}}</ul>
+{{with .More}}<p class="hint">And {{.}} more.</p>{{end}}</section>{{end}}{{end}}
+{{if and .Texts $.Write}}<div class="go"><a class="btn live" href="{{at "/changes/confirm"}}">Write {{count .Texts "alt text"}}…</a></div>{{end}}
+{{template "read-posts"}}
+{{end}}{{end}}{{end}}
+{{define "read-posts"}}<form method="post" action="{{at "/changes/read"}}"><button class="btn">Read the posts again</button></form>{{end}}
+{{define "option-button"}}<form method="post" action="{{at "/changes/options"}}"><input type="hidden" name="option" value="{{.Name}}"><input type="hidden" name="on" value="{{.On}}"><button class="btn">{{.Button}}</button></form>{{end}}
+{{define "option"}}<div class="chosen"><span>{{.Text}}</span>{{template "option-button" .}}</div>{{end}}

@@ -1,0 +1,10 @@
+{{define "main"}}{{with .Data}}<p><a href="{{at "/history"}}">History</a> / write {{.ID}}</p>
+{{if .Changed}}<div class="panel why" role="alert"><p><strong>Nothing was written, because the post has changed.</strong> This is what an undo would do now.</p></div>{{end}}
+<h1>Undo write {{.ID}}?</h1><p class="lede">{{template "post" .Document}}, written {{when .At}}. Other edits to the post stay.</p>
+{{if .Rows}}<section class="panel post"><h2>Goes back</h2><ul class="changes">{{range .Rows}}{{template "change" .}}{{end}}</ul></section>{{end}}
+{{if .Stay}}<section class="panel why"><h2>Stays as it is</h2><ul class="changes">{{range .Stay}}<li>{{template "shot" .}}<div class="texts"><p class="new">{{.Reason}}</p>
+<p class="old">Written then: {{if .Old}}{{.Old}}{{else}}no alt text{{end}}</p><p class="hint"><span class="address">{{.Picture.Name}}</span>, {{role .Role}}</p></div></li>{{end}}</ul></section>{{end}}
+{{if .Rows}}<p class="note">An undo is a write too, with its own copy and number, so you can undo it.{{if not .Undoes}} Its suggestions are open for review again afterwards.{{end}}</p>
+{{with $.Work}}{{template "later" .}}{{end}}{{else}}<p class="note">There is nothing to put back.</p>{{end}}
+<div class="actions">{{if and .Rows (not $.Work)}}<form method="post" action="{{at (undoing .ID)}}"><input type="hidden" name="plan" value="{{.Plan}}"><button class="btn live">Put {{count .Texts "old alt text"}} back</button></form>{{end}}
+<a class="btn" href="{{at "/history"}}">Back to the history</a></div>{{end}}{{end}}

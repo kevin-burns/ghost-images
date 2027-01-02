@@ -65,8 +65,8 @@ type App struct {
 	// Editor is like Planner, for a command that writes. It fails unless writing is allowed.
 	Editor func(cards bool) (change.Writer, error)
 	// Serve runs the web app on the given port, or a free one if it is 0, until ctx ends. It
-	// calls ready once with the address to open.
-	Serve func(ctx context.Context, port int, ready func(address string)) error
+	// calls ready once with the address to open. The app can change the site only if write is set.
+	Serve func(ctx context.Context, port int, write bool, ready func(address string)) error
 	Now   func() time.Time
 	// Stdin is where the answer to a question is read.
 	Stdin  io.Reader
@@ -100,7 +100,8 @@ Usage:
   altsheet audit broken-images [--json]    ask for every image and list those that do not load
   altsheet audit external-images [--json]  list images that are on someone else's server
   altsheet audit duplicates [--json]       list images that were uploaded more than once
-  altsheet serve [--port <n>]             start the web app and print its address
+  altsheet serve [--port <n>] [--write]    start the web app and print its address; with
+                                               --write it may write accepted alt texts
   altsheet version
 
 <image> is an address, or a file name such as harbour.jpg.
@@ -111,7 +112,8 @@ Settings, from the environment:
                      needed by refresh, suggest, plan, apply and undo, and by
                      serve to read your site; plan, apply and undo cannot use a
                      Content API key
-  ALTSHEET_WRITE  set it to 1 to allow apply and undo to change your site
+  ALTSHEET_WRITE  set it to 1 to allow apply and undo to change your site;
+                     the web app needs serve --write instead
   ALTSHEET_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
   MISTRAL_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, ANTHROPIC_API_KEY
                      the key for models of that provider; only the one you use

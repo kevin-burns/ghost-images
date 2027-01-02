@@ -1,6 +1,6 @@
 // Package web is the local web app: the library, the audits and the review of alt texts. It
-// holds no rules about images, and it knows no adapter: main passes them in. It is given nothing
-// that can change the site.
+// holds no rules about images, and it knows no adapter: main passes them in. It can change the
+// site only if it is given an Editor.
 package web
 
 import (
@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/change"
 	"github.com/kevin-burns/altsheet/internal/library"
 	"github.com/kevin-burns/altsheet/internal/suggest"
 	"github.com/kevin-burns/altsheet/internal/version"
@@ -27,6 +28,7 @@ type Index interface {
 	library.Index
 	suggest.Store
 	suggest.Settings
+	change.History
 	Coverage(context.Context) (library.Coverage, error)
 	WhereUsed(ctx context.Context, imageURL string) ([]library.Placement, error)
 	AllUses(context.Context) ([]library.Placement, error)
@@ -45,6 +47,12 @@ type Config struct {
 	Open func(ctx context.Context, create bool) (Index, error)
 	// Connect returns the configured site, to read from.
 	Connect func() (library.Source, error)
+	// Planner reads posts as they are stored, to plan a change. cards allows the alt text in
+	// HTML and Markdown cards to change.
+	Planner func(cards bool) (change.Reader, error)
+	// Editor is like Planner, and can also write. It is nil unless the owner started the app with
+	// permission to write, and then the app has no route that writes.
+	Editor func(cards bool) (change.Writer, error)
 	// Model returns a model by provider and name.
 	Model func(ctx context.Context, provider, name string) (suggest.LocatedModel, error)
 	// Images reads images to show to a model.
@@ -89,6 +97,9 @@ type Server struct {
 
 	mu    sync.Mutex // guards index
 	index Index
+
+	changeMu sync.Mutex // guards change
+	change   changing
 }
 
 // newServer prepares the app to be served at host, such as 127.0.0.1:4242, under the code.
@@ -124,6 +135,18 @@ func newServer(ctx context.Context, cfg Config, host, code string) (*Server, err
 	mux.HandleFunc("GET /suggest/confirm", s.page(s.confirmPage))
 	mux.HandleFunc("POST /suggest/start", s.page(s.startSuggest))
 	mux.HandleFunc("GET /suggest/run", s.page(s.runPage))
+	mux.HandleFunc("GET /changes", s.page(s.changesPage))
+	mux.HandleFunc("POST /changes/read", s.page(s.startPlan))
+	mux.HandleFunc("POST /changes/options", s.page(s.setOption))
+	mux.HandleFunc("GET /history", s.page(s.historyPage))
+	mux.HandleFunc("GET /history/{id}/copy", s.copyPage)
+	if cfg.Editor != nil {
+		mux.HandleFunc("GET /changes/confirm", s.page(s.confirmWrite))
+		mux.HandleFunc("POST /changes/write", s.page(s.startWrite))
+		mux.HandleFunc("GET /changes/run", s.page(s.writePage))
+		mux.HandleFunc("GET /history/{id}/undo", s.page(s.undoPage))
+		mux.HandleFunc("POST /history/{id}/undo", s.page(s.startUndo))
+	}
 	mux.HandleFunc("POST /look", s.page(s.setLook))
 	mux.HandleFunc("GET /work/status", s.workStatus)
 	mux.HandleFunc("POST /work/stop", s.stopWork)

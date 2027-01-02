@@ -69,6 +69,9 @@ func (b *blog) serveOne(w http.ResponseWriter, r *http.Request, resource string,
 		return
 	}
 	if r.Method == http.MethodPut {
+		if b.onPut != nil {
+			b.onPut(id)
+		}
 		if id == b.failPut {
 			b.failed = true
 			code := http.StatusUnprocessableEntity

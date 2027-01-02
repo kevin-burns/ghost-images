@@ -68,6 +68,8 @@ type blog struct {
 	failAll string
 	// race has the post saved by someone else just before a change arrives.
 	race bool
+	// onPut is called before a change is made, if it is set.
+	onPut func(id string)
 }
 
 func newBlog(t *testing.T, posts ...string) *blog {

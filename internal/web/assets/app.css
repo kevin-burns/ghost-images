@@ -20,6 +20,9 @@
   --mark: #b81c2a;                         /* problems on the film and in bars */
   --bar: light-dark(#b81c2a, #ee7882);
   --ok: light-dark(#2f6f52, #86d0ab);
+  --live: light-dark(#efc55a, #5e4713);      /* only where something changes the site */
+  --live-ink: light-dark(#1d2327, #fbeccb);
+  --live-edge: light-dark(#8a6410, #c9b27a);
   --focus: light-dark(#1f5fbf, #8dbbff);
   --focus-dark: #ffd34d;                   /* on film base */
   --display: "Avenir Next Condensed", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
@@ -36,7 +39,7 @@ a { color: inherit; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: .5rem; top: -4rem; z-index: 20; background: var(--paper); padding: .5rem .9rem; border: 2px solid var(--ink); border-radius: 6px; }
 .skip:focus { top: .5rem; }
-main:focus { outline: none; }
+main:focus, h1[tabindex]:focus { outline: none; }
 
 /* The mode band, on every screen, and under it the work that goes on. Neither scrolls away. */
 .top { position: sticky; top: 0; z-index: 10; background: var(--sheet); }
@@ -166,6 +169,48 @@ th { color: var(--ink-soft); font-weight: 500; }
 .audit .count { color: var(--ink); font-weight: 600; }
 .bar { display: block; width: 100%; height: 8px; background: var(--band); border-radius: 4px; fill: var(--bar); }
 @media (max-width: 640px) { .audit { grid-template-columns: minmax(0, 1fr); gap: .4rem; } }
+
+/* Changes and history */
+.mode.live { background: var(--live); color: var(--live-ink); border-bottom: 2px solid var(--live-edge); }
+.mode.live .key { color: inherit; }
+.btn.live { background: var(--live); color: var(--live-ink); border-color: var(--live-edge); }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 1.25rem; }
+.go .hint { margin: 0; }
+.post > h2 { margin: 0 0 .25rem; }
+.changes { list-style: none; margin: 0; padding: 0; }
+.changes > li { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .5rem 1.25rem; align-items: start; padding: 1rem 0; border-top: 1px solid var(--rule); }
+.changes > li:last-child { padding-bottom: 0; }
+.changes .shot { display: block; background: var(--frame); padding: 6px; border-radius: 3px; }
+.changes .shot .noimg { color: var(--on-frame); }
+.changes .shot img { display: block; width: 100%; aspect-ratio: 3/2; object-fit: contain; background: var(--gap); }
+.texts p { margin: 0; max-width: 65ch; }
+.texts .old { color: var(--ink-soft); }
+.texts .old del { text-decoration-color: var(--grease); text-decoration-thickness: 2px; }
+.texts .new { font-size: 17px; line-height: 1.45; margin: .15rem 0 .4rem; }
+.texts ins { text-decoration: none; }
+.why { border-left: 4px solid var(--ink-soft); }
+.why h3 { font: 600 19px var(--display); margin: 0 0 .25rem; }
+.why.bad { border-left-color: var(--bar); }
+.why > form { margin: 0 0 1rem; }
+.chosen { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 1rem; }
+.chosen form, .actions form { margin: 0; }
+.go-read { margin-bottom: 1.25rem; }
+.why > p { max-width: 70ch; margin: 0 0 .75rem; }
+.steps { max-width: 70ch; padding-left: 1.3rem; }
+.steps li { margin: .3rem 0; }
+.plain { padding-left: 1.2rem; margin: .4rem 0; }
+.plain li { margin: .2rem 0; }
+.history td form { margin: 0; }
+.history .btn { padding: .25rem .6rem; font-size: 13px; }
+.history td:last-child { white-space: nowrap; }
+@media (max-width: 640px) {
+  .changes > li { grid-template-columns: minmax(0, 1fr); }
+  .changes .shot { max-width: 16rem; }
+  .history thead { display: none; }
+  .history tr { display: block; padding: .6rem 0; border-bottom: 1px solid var(--rule); }
+  .history td { display: block; border: 0; padding: .1rem 0; }
+  .history td[data-label]::before { content: attr(data-label) " "; }
+}
 
 /* Long work */
 progress { display: block; width: 100%; height: 14px; accent-color: var(--ink); }

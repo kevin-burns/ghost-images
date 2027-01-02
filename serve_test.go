@@ -37,7 +37,7 @@ type webApp struct {
 }
 
 // start runs serve and reads the address it prints.
-func start(t *testing.T, b *blog) *webApp {
+func start(t *testing.T, b *blog, flags ...string) *webApp {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	out, in := io.Pipe()
@@ -50,7 +50,7 @@ func start(t *testing.T, b *blog) *webApp {
 		return b.env(name)
 	}
 	go func() {
-		code := run(ctx, []string{"serve"}, env, strings.NewReader(""), in, &errs)
+		code := run(ctx, append([]string{"serve"}, flags...), env, strings.NewReader(""), in, &errs)
 		_ = in.Close()
 		a.ended <- code
 	}()
@@ -565,7 +565,7 @@ func TestServeReview(t *testing.T) {
 
 	a.page("/review", "<title>Review a.png", "a.png, 3 left to review", "autofocus", "Post 1", "in the text", "ollama/seer", text, "3 open, 0 accepted, 0 rejected",
 		`data-limit="191"`, `data-key="a"`, `data-key="r"`, `data-key="s"`, `name="shown" value="`+text+`"`, "data-shortcuts", "<kbd hidden>",
-		"Nothing is changed on your site", "ALTSHEET_WRITE=1 altsheet apply")
+		"changes nothing on your site", `href="`+a.prefix+`/changes"`)
 	got := a.post("/review/1", accept())
 	contains(t, got.body, "b.png", "2 open, 1 accepted", "Accepted a.png.")
 	if got.path != "/review?id=2&done=1" {
@@ -774,7 +774,7 @@ func TestServeRefusesAWrongCommandLine(t *testing.T) {
 			t.Errorf("%v: exit %d", args, code)
 		}
 	}
-	contains(t, b.ok(t, "help"), "serve [--port <n>]")
+	contains(t, b.ok(t, "help"), "serve [--port <n>] [--write]")
 	// A wrong setting is said at the start, and not on a page.
 	var out, errs strings.Builder
 	code := run(t.Context(), []string{"serve"}, func(string) string { return "" }, strings.NewReader(""), &out, &errs)
