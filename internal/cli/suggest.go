@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 func (a App) suggest(ctx context.Context, args []string) error {
@@ -35,7 +35,7 @@ func (a App) suggest(ctx context.Context, args []string) error {
 	return a.ask(ctx, func(idx Index, _ library.Coverage) error {
 		choice, err := suggest.ChooseModel(ctx, idx, *chosen)
 		if errors.Is(err, suggest.ErrNoModel) {
-			return errors.New("choose a model first, for example: ghost-images suggest --model ollama/gemma4:12b-mlx")
+			return errors.New("choose a model first, for example: altsheet suggest --model ollama/gemma4:12b-mlx")
 		}
 		if err != nil {
 			return err
@@ -111,7 +111,7 @@ func (a App) printRun(res suggest.Result, model string, asJSON bool) error {
 	if len(res.Added) != 1 {
 		added = fmt.Sprintf("%d new suggestions", len(res.Added))
 	}
-	fmt.Fprintf(&b, "%s from %s. Review them with: ghost-images suggestions\n", added, clean(model))
+	fmt.Fprintf(&b, "%s from %s. Review them with: altsheet suggestions\n", added, clean(model))
 	if res.Drafts > 0 {
 		fmt.Fprintf(&b, "%s in drafts left out. Add --drafts to include them.\n", places(res.Drafts))
 	}

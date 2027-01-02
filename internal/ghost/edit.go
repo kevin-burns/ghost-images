@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kevin-burns/ghost-images/internal/change"
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/change"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // Ghost ids are MongoDB ids. Nothing else may go into a request path.

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // files maps an address to its content. An address that is missing cannot be read.

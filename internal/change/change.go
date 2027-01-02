@@ -1,5 +1,5 @@
 // Package change plans changes to a site, makes them, and takes them back. Nothing else in
-// ghost-images writes to a site.
+// Altsheet writes to a site.
 package change
 
 import (
@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // Edit gives a new alt text to every use of one image, in one role, that has the old one.

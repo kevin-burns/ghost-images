@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // Built at run time so that no key-shaped text is in the repository.

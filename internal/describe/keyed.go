@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 // Provider is a company whose models need a key.

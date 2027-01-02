@@ -1,6 +1,6 @@
 package audit
 
-import "github.com/kevin-burns/ghost-images/internal/library"
+import "github.com/kevin-burns/altsheet/internal/library"
 
 // CardProblem is what is wrong with a document's social cards.
 type CardProblem string

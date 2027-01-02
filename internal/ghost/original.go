@@ -67,7 +67,7 @@ func (c *Client) imageExists(ctx context.Context, imageURL string) (bool, error)
 	if err != nil {
 		return false, errors.New("the image address cannot be used in a request")
 	}
-	req.Header.Set("User-Agent", "ghost-images")
+	req.Header.Set("User-Agent", "altsheet")
 	res, err := c.http.Do(req)
 	if err != nil {
 		return false, fmt.Errorf("look for the original image: %w", err)

@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/change"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/change"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 func record(id int64) change.Record {

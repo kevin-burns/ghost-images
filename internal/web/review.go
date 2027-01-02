@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 func reviewPath(id int64) string { return "/review?id=" + strconv.FormatInt(id, 10) }

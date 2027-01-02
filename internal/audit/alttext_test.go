@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 func TestAltText(t *testing.T) {

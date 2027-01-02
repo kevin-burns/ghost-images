@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 var picture = suggest.Image{Type: "image/png", Data: []byte("bytes")}

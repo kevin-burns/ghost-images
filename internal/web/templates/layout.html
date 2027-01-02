@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.Title}} · ghost-images</title>
+<title>{{.Title}} · Altsheet</title>
 <link rel="stylesheet" href="{{at "/assets/app.css"}}">
 <script src="{{at "/assets/app.js"}}"></script>
 {{if .Reload}}<noscript><meta http-equiv="refresh" content="30"></noscript>{{end}}
@@ -16,7 +16,7 @@
 <p class="visually-hidden" role="status" data-ended></p>{{end}}
 </div>
 <header class="app">
-<p class="site">{{with .Site}}{{.}} <span>on ghost-images</span>{{else}}ghost-images{{end}}</p>
+<p class="site">{{with .Site}}{{.}} <span>on Altsheet</span>{{else}}Altsheet{{end}}</p>
 <nav class="tabs" aria-label="Sections">
 <a href="{{at "/"}}"{{if eq .Tab "library"}} aria-current="page"{{end}}>Library</a>
 <a href="{{at "/audits"}}"{{if eq .Tab "audits"}} aria-current="page"{{end}}>Audits</a>
@@ -31,6 +31,6 @@
 {{if .Reload}}<noscript><p class="note">This page updates every 30 seconds. <a href="{{at .Work.Path}}">Update</a> now.</p></noscript>{{end}}
 {{block "main" .}}{{end}}
 </main>
-<footer class="app">{{with .Build}}ghost-images {{.Version}}{{with .Commit}}, commit {{.}}{{end}}. <a href="{{.Source}}" rel="noreferrer">Source code</a>{{end}}</footer>
+<footer class="app">{{with .Build}}Altsheet {{.Version}}{{with .Commit}}, commit {{.}}{{end}}. <a href="{{.Source}}" rel="noreferrer">Source code</a>{{end}} Ghost is a trademark of Ghost Foundation.</footer>
 </body>
 </html>

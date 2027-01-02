@@ -3,7 +3,7 @@ VERSION ?= dev
 .PHONY: build test test-race lint vuln secrets-scan release-check cover cover-html tidy clean precommit-install precommit-run
 
 build:
-	go build -trimpath -ldflags "-s -w -X github.com/kevin-burns/ghost-images/internal/version.Version=$(VERSION)" -o ghost-images .
+	go build -trimpath -ldflags "-s -w -X github.com/kevin-burns/altsheet/internal/version.Version=$(VERSION)" -o altsheet .
 
 test:
 	go test ./...
@@ -48,7 +48,7 @@ tidy:
 	go mod tidy
 
 clean:
-	rm -f ghost-images ghost-images.exe coverage.out coverage.html THIRD_PARTY_LICENSES
+	rm -f altsheet altsheet.exe coverage.out coverage.html THIRD_PARTY_LICENSES
 	rm -rf dist/
 
 # Pre-commit hook runner. Prefers prek (Rust, fast) when available;

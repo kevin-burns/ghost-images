@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // Run is everything a run that writes needs from the outside.

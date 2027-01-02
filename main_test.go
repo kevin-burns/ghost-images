@@ -51,7 +51,7 @@ type blog struct {
 	noNewsletters bool
 	// writable lets a test change the site. Without it a single write fails the test.
 	writable bool
-	// write is the value of GHOST_IMAGES_WRITE, and stdin what is typed.
+	// write is the value of ALTSHEET_WRITE, and stdin what is typed.
 	write, stdin string
 	// saved counts the changes, which each move updated_at.
 	saved int
@@ -160,8 +160,8 @@ func (b *blog) run(t *testing.T, args ...string) (code int, stdout, stderr strin
 }
 
 func (b *blog) env(name string) string {
-	return map[string]string{"GHOST_IMAGES_URL": b.URL, "GHOST_IMAGES_KEY": b.key, "XDG_DATA_HOME": b.data, "LOCALAPPDATA": b.data,
-		"GHOST_IMAGES_OLLAMA_URL": b.ollama, "GHOST_IMAGES_WRITE": b.write}[name]
+	return map[string]string{"ALTSHEET_URL": b.URL, "ALTSHEET_KEY": b.key, "XDG_DATA_HOME": b.data, "LOCALAPPDATA": b.data,
+		"ALTSHEET_OLLAMA_URL": b.ollama, "ALTSHEET_WRITE": b.write}[name]
 }
 
 func (b *blog) ok(t *testing.T, args ...string) string {
@@ -525,7 +525,7 @@ func TestMistakes(t *testing.T) {
 		{[]string{"search"}, 2, "word"},
 		{[]string{"decorative", "--undo"}, 2, "image"},
 		{[]string{"search", "--json", "..."}, 2, "word"},
-		{[]string{"images"}, 1, "ghost-images refresh"},
+		{[]string{"images"}, 1, "altsheet refresh"},
 	} {
 		code, out, errs := b.run(t, tt.args...)
 		if code != tt.code || out != "" || !strings.Contains(errs, tt.want) {
@@ -543,11 +543,11 @@ func TestMistakes(t *testing.T) {
 	}
 	b.key = ""
 	b.ok(t, "images") // needs no key
-	if code, _, errs := b.run(t, "refresh"); code != 1 || !strings.Contains(errs, "GHOST_IMAGES_KEY") {
+	if code, _, errs := b.run(t, "refresh"); code != 1 || !strings.Contains(errs, "ALTSHEET_KEY") {
 		t.Errorf("no key: exit %d, %q", code, errs)
 	}
 	var errs bytes.Buffer
-	if code := run(t.Context(), []string{"images"}, func(string) string { return "" }, nil, &errs, &errs); code != 1 || !strings.Contains(errs.String(), "GHOST_IMAGES_URL") {
+	if code := run(t.Context(), []string{"images"}, func(string) string { return "" }, nil, &errs, &errs); code != 1 || !strings.Contains(errs.String(), "ALTSHEET_URL") {
 		t.Errorf("no address: exit %d, %q", code, errs.String())
 	}
 }
@@ -560,7 +560,7 @@ func TestEachSiteHasItsOwnIndex(t *testing.T) {
 	if out := b.ok(t, "images"); strings.Contains(out, desk) {
 		t.Errorf("the other site's image is listed:\n%s", out)
 	}
-	files, err := os.ReadDir(filepath.Join(a.data, "ghost-images"))
+	files, err := os.ReadDir(filepath.Join(a.data, "altsheet"))
 	if err != nil || len(files) != 2 {
 		t.Errorf("got %v, %v", files, err)
 	}
@@ -607,8 +607,8 @@ func TestWhatTheKeyMayNotReadIsNamed(t *testing.T) {
 func TestHelpAndVersion(t *testing.T) {
 	b := newBlog(t)
 	for _, arg := range []string{"help", "--help", "-h"} {
-		contains(t, b.ok(t, arg), "Usage", "refresh", "images", "where-used", "GHOST_IMAGES_URL", "GHOST_IMAGES_KEY")
+		contains(t, b.ok(t, arg), "Usage", "refresh", "images", "where-used", "ALTSHEET_URL", "ALTSHEET_KEY")
 	}
 	contains(t, b.ok(t, "images", "--help"), "--unused")
-	contains(t, b.ok(t, "version"), "dev", "source: https://github.com/kevin-burns/ghost-images")
+	contains(t, b.ok(t, "version"), "dev", "source: https://github.com/kevin-burns/altsheet")
 }

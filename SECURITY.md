@@ -1,6 +1,6 @@
 # Security policy
 
-`ghost-images` is pre-1.0; only the latest release receives security fixes.
+Altsheet is pre-1.0; only the latest release receives security fixes.
 
 ## Reporting a vulnerability
 

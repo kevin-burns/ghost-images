@@ -1,6 +1,6 @@
 #!/bin/sh
 # Write THIRD_PARTY_LICENSES: the module path, version and licence text of every module,
-# other than this one, that is linked into the ghost-images binary. The Apache-2.0 and BSD
+# other than this one, that is linked into the altsheet binary. The Apache-2.0 and BSD
 # licences of those modules ask a binary distribution to carry their notices; the release
 # archives carry this file (see .goreleaser.yaml).
 #
@@ -27,9 +27,9 @@ fi
 
 tab=$(printf '\t')
 {
-	echo "Third-party software linked into ghost-images"
+	echo "Third-party software linked into Altsheet"
 	echo
-	echo "ghost-images itself is under the licence in LICENSE. The modules below are linked into"
+	echo "Altsheet itself is under the licence in LICENSE. The modules below are linked into"
 	echo "the binary, each under the licence text that follows its name."
 	while IFS=$tab read -r path version dir; do
 		found=0

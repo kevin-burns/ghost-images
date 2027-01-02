@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 // The requests and answers follow the providers' documentation of 2 January 2027.

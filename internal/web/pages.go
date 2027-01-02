@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/version"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/version"
 )
 
 //go:embed templates
@@ -172,7 +172,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, a answer) {
 }
 
 // errUnread means that the site has not been read yet.
-var errUnread = errors.New("ghost-images has not read your site yet")
+var errUnread = errors.New("your site has not been read yet")
 
 // library returns the index once it holds something.
 func (s *Server) library(r *http.Request) (Index, library.Coverage, error) {

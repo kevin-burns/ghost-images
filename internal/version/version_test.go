@@ -6,7 +6,7 @@ import (
 )
 
 func TestOf(t *testing.T) {
-	const from = "\nsource: https://github.com/kevin-burns/ghost-images\n"
+	const from = "\nsource: https://github.com/kevin-burns/altsheet\n"
 	git := func(modified string) []debug.BuildSetting {
 		return []debug.BuildSetting{{Key: "vcs.revision", Value: "78a5de425ba55291"}, {Key: "vcs.modified", Value: modified}}
 	}

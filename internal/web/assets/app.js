@@ -198,7 +198,7 @@ function work() {
       if (!res.ok) throw new Error(String(res.status));
       now = await res.json();
     } catch {
-      say("The app does not answer. Is ghost-images serve still running? If it was started again, open the new address. Trying again.");
+      say("The app does not answer. Is altsheet serve still running? If it was started again, open the new address. Trying again.");
       setTimeout(poll, 5000);
       return;
     }

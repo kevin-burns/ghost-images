@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 func at(doc, url string, role library.Role) library.Placement {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/audit"
 )
 
 func TestSizeAndDigest(t *testing.T) {

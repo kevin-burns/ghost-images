@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/change"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/change"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 // wishes are the accepted texts for every use that the audit reports in their place. A place can
@@ -76,11 +76,11 @@ func (a App) plan(ctx context.Context, args []string) error {
 		alts, posts := count(plans)
 		switch {
 		case len(want) == 0:
-			b.WriteString("No accepted suggestion is waiting. Review them with: ghost-images suggestions\n")
+			b.WriteString("No accepted suggestion is waiting. Review them with: altsheet suggestions\n")
 		case alts == 0:
 			b.WriteString("Nothing to change.\n")
 		default:
-			command := "ghost-images apply"
+			command := "altsheet apply"
 			if *replace {
 				command += " --replace"
 			}
@@ -241,11 +241,11 @@ func (a App) write(ctx context.Context, idx Index, src library.Source, writer ch
 	case refreshErr == nil:
 		return err
 	case err != nil:
-		return fmt.Errorf("%w; the index could not be refreshed either, so run: ghost-images refresh (%w)", err, refreshErr)
+		return fmt.Errorf("%w; the index could not be refreshed either, so run: altsheet refresh (%w)", err, refreshErr)
 	case len(res.Unknown) > 0:
-		return fmt.Errorf("the index could not be refreshed, so run: ghost-images refresh (%w)", refreshErr)
+		return fmt.Errorf("the index could not be refreshed, so run: altsheet refresh (%w)", refreshErr)
 	}
-	return fmt.Errorf("the changes were made, but the index could not be refreshed, so run: ghost-images refresh (%w)", refreshErr)
+	return fmt.Errorf("the changes were made, but the index could not be refreshed, so run: altsheet refresh (%w)", refreshErr)
 }
 
 // confirm returns nil only for a yes. Reading waits in its own goroutine, so that Ctrl-C, which
@@ -462,7 +462,7 @@ func resultText(res change.Result) string {
 		for _, w := range res.Written {
 			fmt.Fprintf(&b, "  write %d: %s\n", w.Record, line(w.Document, w.Post, w.Edits))
 		}
-		b.WriteString("To take a write back: ghost-images undo <n>\n")
+		b.WriteString("To take a write back: altsheet undo <n>\n")
 	case len(res.Unknown) == 0:
 		b.WriteString("Nothing was written.\n")
 	}
@@ -475,7 +475,7 @@ func resultText(res change.Result) string {
 	if len(res.Unknown) > 0 {
 		b.WriteString("Outcome not known, so look at the post:\n")
 		for _, w := range res.Unknown {
-			fmt.Fprintf(&b, "  write %d: %s. The copy from before: ghost-images history copy %d\n", w.Record, line(w.Document, w.Post, w.Edits), w.Record)
+			fmt.Fprintf(&b, "  write %d: %s. The copy from before: altsheet history copy %d\n", w.Record, line(w.Document, w.Post, w.Edits), w.Record)
 		}
 	}
 	if len(res.NotReached) > 0 {

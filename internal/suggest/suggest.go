@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // Model answers a question about one image.

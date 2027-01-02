@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/change"
+	"github.com/kevin-burns/altsheet/internal/change"
 )
 
 // Begin implements change.History.
