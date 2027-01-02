@@ -1,5 +1,7 @@
 # ghost-images
 
+![ghost-images: the images on your Ghost site, where each one is used, and which ones need attention. On the right, a contact sheet of nine drawn pictures. Two have a red circle, with the labels "No alt" and "File name".](docs/img/social-preview.png)
+
 `ghost-images` is a local image library and audit for [Ghost](https://ghost.org) sites. It finds the
 images that your site uses, and shows where each one is used. It reads posts, pages, tags, authors,
 newsletters and the site settings.
