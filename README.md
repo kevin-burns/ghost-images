@@ -181,7 +181,12 @@ list with gaps.
 | `GHOST_IMAGES_KEY` | a Content API key, an Admin API key or a staff access token. `refresh`, `suggest`, `plan`, `apply` and `undo` need it, and `serve` needs it to read your site. `plan`, `apply` and `undo` cannot use a Content API key |
 | `GHOST_IMAGES_WRITE` | must be `1` for `apply` and `undo` to change your site |
 | `GHOST_IMAGES_OLLAMA_URL` | the address of Ollama. The default is `http://127.0.0.1:11434` |
-| `MISTRAL_API_KEY` | the key for Mistral models. `ghost-images` never stores it |
+| `MISTRAL_API_KEY` | the key for Mistral models |
+| `OPENAI_API_KEY` | the key for OpenAI models |
+| `GEMINI_API_KEY` | the key for Google Gemini models |
+| `ANTHROPIC_API_KEY` | the key for Anthropic models |
+
+You need a model key only for the provider that you use. `ghost-images` never stores a key.
 
 ## Search
 
@@ -240,14 +245,30 @@ Read each suggestion and compare it with the image before you accept it.
 ### Choosing a model
 
 There is no default model. Give one with `--model provider/name`. `ghost-images` remembers it for the site,
-so you can leave out `--model` in later runs. The providers that work now are `ollama`, for local and cloud
-models, and `mistral`. An Ollama model must be on your Ollama server before you start, and it must accept
-images.
+so you can leave out `--model` in later runs.
 
-| model | where it runs |
+| provider | what it needs |
+|---|---|
+| `ollama` | an Ollama server that has the model. The model runs on that server or in Ollama's cloud |
+| `mistral` | `MISTRAL_API_KEY` |
+| `openai` | `OPENAI_API_KEY` |
+| `gemini` | `GEMINI_API_KEY` |
+| `anthropic` | `ANTHROPIC_API_KEY` |
+
+The model must accept images. A small, cheap model is enough, because an alt text needs no complex reasoning.
+`suggest` asks each model for little or no reasoning. If a model refuses that setting, it uses the default
+of the model.
+
+Each provider sets its own prices. Use `--limit` for a first test.
+
+These models gave good answers in our tests:
+
+| model | notes |
 |---|---|
 | `ollama/glm-5.3-flash:cloud` | recommended. Ollama's cloud |
 | `mistral/zai-glm-5-3-flash` | recommended. Mistral |
+| `openai/gpt-6-luna` | tested with one image only. OpenAI |
+| `gemini/gemini-3.5-flash-lite` | tested with one image only. Google |
 | `ollama/gemma4:12b-mlx` | recommended to keep everything on your own computer. An MLX build, for Macs |
 
 ### What is sent, and to whom
@@ -261,10 +282,17 @@ For each place, the model gets:
 - for an image in the text, the nearest heading above it and the passages just before and after it
 - for a feature image, the first passage of the post
 
-The data goes to the model that you chose: Mistral, Ollama's cloud or your Ollama server. An Ollama cloud
-model sends the data off your computer, although you reach it through a local address. An Ollama server on
+The data goes to the provider of the model that you chose: Mistral, OpenAI, Google, Anthropic, Ollama's cloud or
+your Ollama server. An Ollama cloud model sends the data off your computer, although you reach it through a local address. An Ollama server on
 another computer also gets the data. In these cases, `suggest` names the receiver before the first
 question. It does not wait for you to confirm.
+
+**Free use of Gemini:** Google can use what you send to improve its products, and people can read it. This does
+not apply to paid use, or to use in the European Economic Area, Switzerland and the United Kingdom. See
+[Google's terms](https://ai.google.dev/gemini-api/terms).
+
+`ghost-images` asks OpenAI and Google not to store the request for later use. Each provider has its own rules
+for how long it keeps data, for example to find abuse.
 
 `suggest` leaves out posts and pages that are not published, such as drafts. With `--drafts`, it sends
 their images and text too. It reads each post again at the start of a run. So it also leaves out a post

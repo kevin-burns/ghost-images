@@ -336,13 +336,15 @@ func TestSuggestWithoutAUsableAnswer(t *testing.T) {
 	}
 }
 
-func TestSuggestMistralNeedsAKey(t *testing.T) {
+func TestSuggestNeedsAKey(t *testing.T) {
 	b, _ := newSuggest(t, "a.png")
-	code, out, errs := b.run(t, "suggest", "--model", "mistral/some-model")
-	if code != 1 || out != "" {
-		t.Errorf("exit %d, stdout %q", code, out)
+	for _, provider := range []string{"mistral", "openai", "gemini", "anthropic"} {
+		code, out, errs := b.run(t, "suggest", "--model", provider+"/some-model")
+		if code != 1 || out != "" {
+			t.Errorf("exit %d, stdout %q", code, out)
+		}
+		contains(t, errs, strings.ToUpper(provider)+"_API_KEY")
 	}
-	contains(t, errs, "MISTRAL_API_KEY")
 	// The choice was not saved.
 	if code, _, errs := b.run(t, "suggest"); code != 1 || !strings.Contains(errs, "choose a model") {
 		t.Errorf("exit %d, %q", code, errs)
@@ -362,8 +364,8 @@ func TestSuggestMistakes(t *testing.T) {
 		{[]string{"suggestions", "edit", "1"}, "a number and a text"},
 		{[]string{"suggestions", "edit", "x", "A boat"}, `"x" is not the number`},
 		{[]string{"suggest", "--model", "nope"}, `"nope"`},
-		{[]string{"suggest", "--model", "openai/x"}, "ollama/<name>"},
-		{[]string{"suggest", "--model", "ollama/"}, "ollama/<name>"},
+		{[]string{"suggest", "--model", "other/x"}, "<provider>/<name>"},
+		{[]string{"suggest", "--model", "ollama/"}, "<provider>/<name>"},
 		{[]string{"suggest", "--limit", "-1"}, "negative"},
 		{[]string{"suggest", "--limit", "x"}, "limit"},
 		{[]string{"suggest", "extra"}, "extra"},

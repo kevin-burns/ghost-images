@@ -4,7 +4,7 @@
 <form class="panel narrow" method="get" action="{{at "/suggest/confirm"}}">
 <label for="model">Model</label>
 <input id="model" type="text" name="model" value="{{.Model}}" required autocomplete="off" spellcheck="false" aria-describedby="model-hint">
-<p class="hint" id="model-hint">As ollama/name or mistral/name, for example ollama/gemma4:12b-mlx or mistral/zai-glm-5-3-flash.</p>
+<p class="hint" id="model-hint">As provider/name, for example ollama/gemma4:12b-mlx. The providers are ollama, mistral, openai, gemini and anthropic. All but ollama need a key.</p>
 <label class="check"><input type="checkbox" name="drafts" value="1"{{if .Drafts}} checked{{end}}> Include drafts and other posts that are not published</label>
 <label for="limit">Ask about at most this many places (optional)</label>
 <input id="limit" type="number" name="limit" value="{{.Limit}}" min="0" step="1">
