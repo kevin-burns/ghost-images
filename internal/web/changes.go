@@ -24,6 +24,8 @@ const (
 	planAge = 10 * time.Minute
 	// keptLeft is how many entries a list of what is left out shows.
 	keptLeft = 60
+	// lastRefreshTimeout is how long a refresh gets when the program ends.
+	lastRefreshTimeout = 30 * time.Second
 )
 
 // options are what the owner allowed for the next run.
@@ -36,9 +38,13 @@ type sitePlan struct {
 	from  string
 	at    time.Time
 	posts []change.PostPlan
-	// changed is set if this plan took the place of one that was confirmed, and differs then
-	// names the posts that are not as they were.
-	changed bool
+}
+
+// notice says that a run wrote nothing because the plan was no longer the one that was confirmed.
+// It stays until the owner goes on, also if the plan is made once more.
+type notice struct {
+	at time.Time
+	// differs names the posts that are not as they were.
 	differs []string
 }
 
@@ -47,6 +53,7 @@ type changing struct {
 	options options
 	plan    *sitePlan
 	outcome *outcome
+	notice  *notice
 }
 
 func (s *Server) changing() changing {
@@ -181,7 +188,11 @@ func (s *Server) startPlan(r *http.Request) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	return goTo(planning.path()), s.readPosts(idx)
+	if err := s.readPosts(idx); err != nil {
+		return answer{}, err
+	}
+	s.remember(func(c *changing) { c.notice = nil })
+	return goTo(planning.path()), nil
 }
 
 func (s *Server) setOption(r *http.Request) (answer, error) {
@@ -195,6 +206,7 @@ func (s *Server) setOption(r *http.Request) (answer, error) {
 	on := r.PostForm.Get("on") == "1"
 	known := true
 	s.remember(func(c *changing) {
+		c.notice = nil
 		switch r.PostForm.Get("option") {
 		case "replace":
 			c.options.Replace = on
@@ -339,7 +351,13 @@ func (s *Server) changesPage(r *http.Request) (answer, error) {
 		return answer{}, err
 	}
 	ctx := r.Context()
-	page := func(d changesData) (answer, error) { return show("changes", "Changes", "changes", d), nil }
+	c := s.changing()
+	page := func(d changesData) (answer, error) {
+		if c.notice != nil && s.cfg.Now().Sub(c.notice.at) < planAge {
+			d.Changed, d.Differs = true, c.notice.differs
+		}
+		return show("changes", "Changes", "changes", d), nil
+	}
 
 	if now, ok := s.jobs.current(); ok && now.Running() {
 		if now.Kind == planning {
@@ -351,13 +369,8 @@ func (s *Server) changesPage(r *http.Request) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	c := s.changing()
 	if len(wishes) == 0 {
-		d := changesData{}
-		if c.plan != nil {
-			d.Changed, d.Differs = c.plan.changed, c.plan.differs
-		}
-		return page(d)
+		return page(changesData{})
 	}
 	from, err := origin(wishes, c.options)
 	if err != nil {
@@ -382,8 +395,7 @@ func (s *Server) changesPage(r *http.Request) (answer, error) {
 	}
 	d := changesData{
 		Accepted: len(wishes), Plan: true, At: c.plan.at, amount: amountOf(c.plan.posts), options: c.plan.options,
-		Items:   paged[postRows]{posts, shown.First, shown.Total, shown.Number, shown.Last, shown.Previous, shown.Next},
-		Changed: c.plan.changed, Differs: c.plan.differs,
+		Items: paged[postRows]{posts, shown.First, shown.Total, shown.Number, shown.Last, shown.Previous, shown.Next},
 	}
 	d.Left, d.LeftCount = s.leftGroups(c.plan.posts, accepted)
 	return page(d)
@@ -409,6 +421,7 @@ func (s *Server) confirmWrite(r *http.Request) (answer, error) {
 	if c.plan == nil || len(withEdits(c.plan.posts)) == 0 {
 		return goTo(planning.path()), nil
 	}
+	s.remember(func(c *changing) { c.notice = nil })
 	shown, err := fingerprint(c.plan.posts)
 	if err != nil {
 		return answer{}, err
@@ -473,11 +486,11 @@ func (s *Server) startWrite(r *http.Request) (answer, error) {
 			return s.nothingWritten(err, 0)
 		}
 		if now != confirmed || len(withEdits(fresh.posts)) == 0 {
-			fresh.changed = true
+			told := &notice{at: s.cfg.Now()}
 			if c.plan != nil {
-				fresh.differs = differing(c.plan.posts, fresh.posts)
+				told.differs = differing(c.plan.posts, fresh.posts)
 			}
-			s.remember(func(c *changing) { c.plan, c.outcome = fresh, &outcome{Back: planning.path()} })
+			s.remember(func(c *changing) { c.plan, c.notice, c.outcome = fresh, told, &outcome{Back: planning.path()} })
 			return nil
 		}
 		return s.apply(ctx, idx, src, writer, fresh.posts, 0, update)
@@ -559,19 +572,33 @@ func (s *Server) apply(ctx context.Context, idx Index, src library.Source, write
 	if undoes != 0 {
 		reopenErr = writing.Reopen(ctx, idx, undoes, res)
 	}
-	// A stop is for the writes. What was written still has to reach the index, unless the whole
-	// program ends.
-	if refreshErr := writing.Refresh(s.jobs.ctx, src, idx, s.cfg.Now(), res); refreshErr != nil {
-		o.NotRefreshed = s.reason(refreshErr)
-	}
 	if !o.Stopped {
 		if all := errors.Join(err, reopenErr); all != nil {
 			o.Problem = s.reason(all)
 		}
 	}
-	// What was allowed was allowed for this run.
+	// Kept before the refresh, so that the outcome is known whatever happens there. What was
+	// allowed was allowed for this run.
 	s.remember(func(c *changing) { c.outcome, c.plan, c.options = &o, nil, options{} })
+	if refreshErr := s.refreshAfter(ctx, src, idx, res); refreshErr != nil {
+		told := o
+		told.NotRefreshed = s.reason(refreshErr)
+		s.remember(func(c *changing) { c.outcome = &told })
+	}
 	return cmp.Or(err, reopenErr)
+}
+
+// refreshAfter brings the index up to date. A stop is for the writes, so this goes on after one.
+// If the whole program ends, it gets a short time: without it, the next plan would take the posts
+// that were written for posts that somebody edited.
+func (s *Server) refreshAfter(ctx context.Context, src library.Source, idx Index, res change.Result) error {
+	err := writing.Refresh(s.jobs.ctx, src, idx, s.cfg.Now(), res)
+	if err == nil || s.jobs.ctx.Err() == nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lastRefreshTimeout)
+	defer cancel()
+	return writing.Refresh(ctx, src, idx, s.cfg.Now(), res)
 }
 
 func (s *Server) writePage(*http.Request) (answer, error) {
@@ -604,6 +631,8 @@ func (s *Server) record(r *http.Request, idx Index) (change.Record, []change.Rec
 type historyRow struct {
 	change.Record
 	change.Undone
+	// Now is set while the write is being made, so that its outcome cannot be known yet.
+	Now bool
 	// Undoable is set if something of the write can still be taken back.
 	Undoable bool
 }
@@ -618,10 +647,13 @@ func (s *Server) historyPage(r *http.Request) (answer, error) {
 		return answer{}, err
 	}
 	undone := change.TakenBack(records)
+	work, ok := s.jobs.current()
+	writingNow := ok && work.Running() && work.Kind == writes && !work.first.IsZero()
 	var rows []historyRow
 	for _, rec := range slices.Backward(records) {
 		u := undone[rec.ID]
-		rows = append(rows, historyRow{rec, u, s.cfg.Editor != nil && rec.State != change.Failed && (u.By == 0 || u.Partly)})
+		now := rec.State == change.Started && writingNow && !rec.At.Before(work.first)
+		rows = append(rows, historyRow{rec, u, now, !now && s.cfg.Editor != nil && rec.State != change.Failed && (u.By == 0 || u.Partly)})
 	}
 	return show("history", "History", "history", paginate(r, "page", rows)), nil
 }

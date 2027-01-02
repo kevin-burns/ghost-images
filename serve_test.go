@@ -33,7 +33,9 @@ type webApp struct {
 	ended              chan int
 	once               sync.Once
 	exit               int
-	secrets            []string
+	// errs is what was printed as an error. It is read after close.
+	errs    *bytes.Buffer
+	secrets []string
 }
 
 // start runs serve and reads the address it prints.
@@ -42,7 +44,7 @@ func start(t *testing.T, b *blog, flags ...string) *webApp {
 	ctx, cancel := context.WithCancel(t.Context())
 	out, in := io.Pipe()
 	var errs bytes.Buffer
-	a := &webApp{t: t, stop: cancel, ended: make(chan int, 1), secrets: []string{contentKey, adminKey, strings.Repeat("ef", 32), mistralKey}}
+	a := &webApp{t: t, errs: &errs, stop: cancel, ended: make(chan int, 1), secrets: []string{contentKey, adminKey, strings.Repeat("ef", 32), mistralKey}}
 	env := func(name string) string {
 		if name == "MISTRAL_API_KEY" {
 			return mistralKey

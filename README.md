@@ -614,15 +614,16 @@ button that writes, and you cannot allow writing in the browser.
 4. Press **Write** again to start.
 
 The app leaves out the same alt texts as `plan`. Two buttons on the page include more for the next run:
-**Replace weak alt texts too** is the same as `--replace`, and **Change alt texts in cards too** is the same as
-`--cards`.
+
+- **Replace weak alt texts too** is the same as `--replace`.
+- **Change alt texts in cards too** is the same as `--cards`.
 
 If the plan is different when you confirm it, the app writes nothing and shows the new plan. During a run it does
 the same steps as [`apply`](#what-happens-during-a-write).
 
 **To stop a run:** press **Stop**. The app finishes the current post, then it stops. If you press Ctrl-C in the
 terminal during a run, the program also finishes the current post before it ends. This can take some minutes if your
-site does not answer. Then refresh the library when you start the app again.
+site does not answer.
 
 **To undo a write:** open **History** and press **Undo**. The app shows what goes back before it writes.
 

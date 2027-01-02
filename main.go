@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/kevin-burns/altsheet/internal/change"
@@ -30,7 +31,12 @@ import (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// A terminal that is closed, or a system that shuts down, must not cut a write off either.
+	ends := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) { // nohup has it ignored
+		ends = append(ends, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), ends...)
 	code := run(ctx, os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
@@ -181,6 +187,7 @@ func webConfig(app cli.App, getenv func(string) string) web.Config {
 		Build:     version.Current(),
 		Thumbnail: ghost.Thumbnail,
 		Redact:    redactor(secrets(getenv)...),
+		Tell:      func(text string) { _, _ = fmt.Fprintln(app.Stderr, text) },
 		Now:       app.Now,
 	}
 }

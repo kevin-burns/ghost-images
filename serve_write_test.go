@@ -121,6 +121,9 @@ func TestServeShowsTheNewPlanIfItChanged(t *testing.T) {
 		t.Error("a plan that changed was written")
 	}
 	body := a.page("/changes", "Nothing was written, because the plan has changed", "2 new alt texts for 2 posts", "Post 2", "has changed since the last refresh", "Refresh")
+	// The notice is over once the owner goes on.
+	a.page("/changes/confirm")
+	lacks(t, a.page("/changes"), "Nothing was written")
 	// Also a decision that was taken back counts.
 	lacks(t, body, "3 new alt texts")
 	plan = hidden(t, a.page("/changes/confirm"), "plan")
@@ -130,7 +133,7 @@ func TestServeShowsTheNewPlanIfItChanged(t *testing.T) {
 	if b.writes.Load() != before {
 		t.Error("a rejected text was written")
 	}
-	a.page("/changes", "1 new alt text for 1 post")
+	a.page("/changes", "Nothing was written", "1 new alt text for 1 post")
 }
 
 func TestServeLeavesOutUntilAsked(t *testing.T) {
@@ -179,6 +182,7 @@ func TestServeStopsBetweenTwoPosts(t *testing.T) {
 	a.changes()
 	a.post("/changes/write", url.Values{"plan": {hidden(t, a.page("/changes/confirm"), "plan")}})
 	<-at
+	lacks(t, a.page("/history", "Being written now"), "Not known", "/history/1/undo")
 	body := a.page("/changes/run", "0 of 3", "Post 1", "is writing to your site now", ">Stop<", "until the current post is finished")
 	a.page("/changes", "is going on")
 	if got := a.post("/refresh", nil); got.code != http.StatusConflict {
@@ -216,6 +220,9 @@ func TestServeFinishesAWriteBeforeItEnds(t *testing.T) {
 	out := b.ok(t, "history")
 	contains(t, out, "done")
 	lacks(t, out, "not known", "Post 2")
+	contains(t, a.errs.String(), "Finishing the post")
+	// The index has the write too, so the plan does not take the post for one that was edited.
+	lacks(t, b.ok(t, "plan"), "Post 1")
 }
 
 func TestServeSaysWhatIsNotKnown(t *testing.T) {
@@ -275,6 +282,25 @@ func TestServeUndoes(t *testing.T) {
 	if got := a.get("/history/99/undo"); got.code != http.StatusNotFound {
 		t.Errorf("an unknown write answers %d", got.code)
 	}
+}
+
+func TestServeUndoWithAnUnknownOutcome(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string { return []string{b.post(1, "a.png")} })
+	b.accept(t)
+	b.wrote(t, "apply", "--yes")
+	b.failPut, b.broken = id(1), true
+	a := start(t, b, "--write")
+	a.post("/history/1/undo", url.Values{"plan": {hidden(t, a.page("/history/1/undo"), "plan")}})
+	a.finished()
+	lacks(t, a.page("/changes/run", "Not known", "the old texts were not there", "History"), "the new texts were not there")
+}
+
+func TestServeConfirmsDrafts(t *testing.T) {
+	b, _ := newSite(t, func(b *blog) []string { return []string{stored(b.article(1, "draft", b.pictureNode("a.png")))} })
+	b.accept(t)
+	a := start(t, b, "--write")
+	a.changes()
+	lacks(t, a.page("/changes/confirm", "not published"), "visitors")
 }
 
 func TestServeShowsTheCopy(t *testing.T) {

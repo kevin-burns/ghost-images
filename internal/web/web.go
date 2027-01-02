@@ -67,7 +67,9 @@ type Config struct {
 	Thumbnail func(imageURL string) string
 	// Redact removes keys from the text of an error before it is shown.
 	Redact func(string) string
-	Now    func() time.Time
+	// Tell says something to the owner where the app was started, if it is set.
+	Tell func(string)
+	Now  func() time.Time
 	// Build is shown at the foot of every page.
 	Build version.Build
 }

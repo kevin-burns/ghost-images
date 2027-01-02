@@ -16,8 +16,9 @@
 {{else if and .Undoes .Written}}<p class="lede">{{count .Done.Texts "old alt text"}} on your site again. The copy from before is kept.</p>
 {{else if .Written}}<p class="lede">Altsheet checked each answer: the new texts are on your site. The copies from before are kept.</p>{{end}}
 {{with .NotRefreshed}}<div class="panel why"><p><strong>The library could not be refreshed after the run.</strong> Refresh it before you look at the changes again. {{.}}</p>{{if not $.Work}}{{template "refresh-button" "Refresh"}}{{end}}</div>{{end}}
-{{range .Unknown}}<section class="panel why bad"><h2>Not known: {{template "post" .Document}}</h2>
-<p>Your site did not confirm the write, and the new texts were not there when Altsheet looked again. Your site may still finish it. Wait a moment and refresh. The Changes page then lists what is still missing.</p>
+{{$undo := .Undoes}}{{range .Unknown}}<section class="panel why bad"><h2>Not known: {{template "post" .Document}}</h2>
+{{if $undo}}<p>Your site did not confirm the undo, and the old texts were not there when Altsheet looked again. Your site may still finish it. Wait a moment, then look at the post. If the undo was not made, start it again from the History page.</p>
+{{else}}<p>Your site did not confirm the write, and the new texts were not there when Altsheet looked again. Your site may still finish it. Wait a moment and refresh. The Changes page then lists what is still missing.</p>{{end}}
 <div class="actions">{{if not $.Work}}{{template "refresh-button" "Refresh"}}{{end}}<a class="btn" href="{{at (copied .Record)}}">Show the copy from before</a></div></section>{{end}}
 {{if .Left}}<section class="panel why"><h2>Left out during the run</h2><ul class="plain">{{range .Left}}<li>{{template "post" .Document}}, {{count .Texts "alt text"}}: {{.Reason}}</li>{{end}}</ul></section>{{end}}
 {{if .NotReached}}<section class="panel why"><h2>Not reached</h2><p>Nothing was written to these.{{if not .Undoes}} Their texts stay accepted.{{end}}</p>

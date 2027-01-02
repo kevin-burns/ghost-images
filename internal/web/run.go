@@ -55,6 +55,9 @@ func Run(ctx context.Context, cfg Config, port int, ready func(address string)) 
 		return err
 	case <-ctx.Done():
 	}
+	if now, ok := s.jobs.current(); ok && now.Running() && now.Kind == writes && cfg.Tell != nil {
+		cfg.Tell("Finishing the post that is being written. This can take some minutes if your site does not answer.")
+	}
 	limit, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 	if server.Shutdown(limit) != nil {
