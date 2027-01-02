@@ -62,6 +62,15 @@ run one for the first time.
 
 Altsheet had the name `ghost-images` in version 0.1.0. Install Altsheet, then use the command `altsheet`.
 
+If you installed `ghost-images` with Homebrew, upgrade it. Homebrew can refuse to load a cask with a new
+name until you trust it, so trust it first:
+
+```sh
+brew update
+brew trust --cask kevin-burns/tap/altsheet
+brew upgrade --cask altsheet
+```
+
 - Altsheet continues to use the index that you have, in its old folder. It keeps your accepted texts and
   the history of your writes.
 - Settings with the old names, such as `GHOST_IMAGES_URL`, continue to work. If you set both names,
