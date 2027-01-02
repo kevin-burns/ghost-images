@@ -269,6 +269,7 @@ These models gave good answers in our tests:
 | `mistral/zai-glm-5-3-flash` | recommended. Mistral |
 | `openai/gpt-6-luna` | tested with one image only. OpenAI |
 | `gemini/gemini-3.5-flash-lite` | tested with one image only. Google |
+| `anthropic/claude-haiku-5-5` | tested with one image only. Anthropic |
 | `ollama/gemma4:12b-mlx` | recommended to keep everything on your own computer. An MLX build, for Macs |
 
 ### What is sent, and to whom

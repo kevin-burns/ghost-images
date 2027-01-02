@@ -4,8 +4,7 @@ What changed for people who use `ghost-images`. The notes of each release are it
 
 ## [0.2.0]
 
-- Suggests alt text with models of OpenAI, Google Gemini and Anthropic too, with your own API key. The
-  Anthropic models are not tested with a real key yet.
+- Suggests alt text with models of OpenAI, Google Gemini and Anthropic too, with your own API key.
 - Reads the images of tags, authors, newsletters and the site settings too, so they are no longer listed
   as unused, and the audits for broken, external and duplicate images include them. After the update,
   `images --unused` asks for one `refresh` first. An index that this version has opened cannot be opened by 0.1.0.
