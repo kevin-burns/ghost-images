@@ -221,6 +221,41 @@ func TestACountThatDoesNotMatchIsAnError(t *testing.T) {
 	}
 }
 
+// With a Content API key, Ghost counts tags that it does not send.
+func TestAContentKeyGetsFewerTagsThanGhostCounts(t *testing.T) {
+	const tag = `{"id":"t%s","name":"Coast","updated_at":"2026-10-12T08:30:00.000Z"}`
+	site := func(total2 int) *httptest.Server {
+		return serveAll(t, func(w http.ResponseWriter, r *http.Request) {
+			asked := path.Base(r.URL.Path)
+			if asked == "settings" {
+				_, _ = io.WriteString(w, `{"settings":[]}`)
+				return
+			}
+			for _, name := range []string{"posts", "pages", "users", "authors", "newsletters"} {
+				if asked == name {
+					answer(w, name, "", "null", 0)
+					return
+				}
+			}
+			if r.URL.Query().Get("page") == "1" {
+				answer(w, "tags", fmt.Sprintf(tag, "1"), "2", 4)
+				return
+			}
+			answer(w, "tags", fmt.Sprintf(tag, "2"), "null", total2)
+		})
+	}
+	same, changed := site(4), site(5)
+	if got, err := connect(t, same.URL, contentKey).List(t.Context()); err != nil || len(got) != 3 {
+		t.Errorf("Content key: got %v, %v; want the site and two tags", got, err)
+	}
+	if _, err := connect(t, same.URL, adminKey).List(t.Context()); err == nil {
+		t.Error("Admin key: want an error, because it is sent everything")
+	}
+	if _, err := connect(t, changed.URL, contentKey).List(t.Context()); err == nil {
+		t.Error("the count changed between two pages: want an error")
+	}
+}
+
 func TestPagingThatDoesNotAdvanceIsAnError(t *testing.T) {
 	s := serve(t, func(w http.ResponseWriter, _ *http.Request) { answer(w, "posts", "", "1", 2) })
 	if _, err := read(t, connect(t, s.URL, adminKey)); err == nil {

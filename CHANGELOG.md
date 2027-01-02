@@ -9,6 +9,8 @@ What changed for people who use Altsheet. The notes of each release are its sect
   nothing if the plan has changed by then. You can stop a run between two posts.
 - The new History page lists every write, with the copy of the post from before. With `--write`, you can undo a
   write there.
+- A refresh with a Content API key no longer stops with "got 13 of 17" on a site where Ghost counts tags that
+  it does not send.
 
 ## [0.2.0]
 
