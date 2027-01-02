@@ -274,7 +274,7 @@ func TestApplyThenUndo(t *testing.T) {
 	out, errs := b.wrote(t, "apply")
 	t.Logf("apply printed:\n%s%s", errs, out)
 	contains(t, errs, "Change 4 alt texts in 2 posts on "+b.URL+"? [y/N]", "1 of 2: Post 1", "2 of 2: Post 2")
-	contains(t, out, "feature image, f.png", "Written:", "write 1: Post 1, 3 alt texts", "write 2: Post 2, 1 alt text", "ghost-images undo <n>")
+	contains(t, out, "feature image, f.png", "Written:", "write 1: Post 1, 3 alt texts", "write 2: Post 2, 1 alt text", "altsheet undo <n>")
 	contains(t, b.posts[0], `"feature_image_alt":"`+text+`"`, `\"alt\":\"`+text+`\"`)
 	contains(t, b.ok(t, "audit", "alt-text"), "No problems found")
 	contains(t, b.ok(t, "suggestions"), "0 open, 0 accepted")
@@ -355,7 +355,7 @@ func TestLockClosed(t *testing.T) {
 		b.write = setting
 		for _, args := range [][]string{{"apply", "--yes"}, {"undo", "1", "--yes"}, {"apply", "--json", "--yes"}} {
 			code, out, errs := b.run(t, args...)
-			if code != 1 || out != "" || !strings.Contains(errs, "GHOST_IMAGES_WRITE=1") {
+			if code != 1 || out != "" || !strings.Contains(errs, "ALTSHEET_WRITE=1") {
 				t.Errorf("%q %v: exit %d, %q, %q", setting, args, code, out, errs)
 			}
 		}
@@ -459,7 +459,7 @@ func TestCardsChangesACard(t *testing.T) {
 		return []string{stored(b.article(1, "published", b.htmlCard("card.png")))}
 	})
 	b.accept(t)
-	contains(t, b.ok(t, "plan", "--cards"), "card.png", "new: "+text, "ghost-images apply --cards")
+	contains(t, b.ok(t, "plan", "--cards"), "card.png", "new: "+text, "altsheet apply --cards")
 	out, _ := b.wrote(t, "apply", "--cards", "--yes")
 	contains(t, out, "write 1: Post 1, 1 alt text")
 	contains(t, b.posts[0], text)
@@ -475,7 +475,7 @@ func TestDraftsAndWeakTexts(t *testing.T) {
 	})
 	b.accept(t)
 	contains(t, b.ok(t, "plan"), "Left out:", "Post 1 (draft): in the text, a.png: the image has a weak alt text already", "Nothing to change")
-	contains(t, b.ok(t, "plan", "--replace"), "Post 1 (draft)\n  in the text, a.png\n    old: image\n    new: "+text, "ghost-images apply --replace")
+	contains(t, b.ok(t, "plan", "--replace"), "Post 1 (draft)\n  in the text, a.png\n    old: image\n    new: "+text, "altsheet apply --replace")
 	out, _ := b.wrote(t, "apply", "--yes")
 	contains(t, out, "Nothing to change")
 	if b.writes.Load() != 0 {
@@ -544,7 +544,7 @@ func TestRefreshFailsAfterAWrite(t *testing.T) {
 		t.Errorf("exit %d", code)
 	}
 	contains(t, out, "write 1: Post 1")
-	contains(t, errs, "the changes were made", "ghost-images refresh")
+	contains(t, errs, "the changes were made", "altsheet refresh")
 }
 
 func TestChangeMistakes(t *testing.T) {
@@ -583,7 +583,7 @@ func TestChangeMistakes(t *testing.T) {
 	if b.writes.Load() != 0 {
 		t.Error("the site was written to")
 	}
-	contains(t, b.ok(t, "help"), "GHOST_IMAGES_WRITE", "plan", "apply", "undo <n>", "history copy <n>")
+	contains(t, b.ok(t, "help"), "ALTSHEET_WRITE", "plan", "apply", "undo <n>", "history copy <n>")
 }
 
 func (b *blog) markdownCard(source string) map[string]any {

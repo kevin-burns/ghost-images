@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/describe"
+	"github.com/kevin-burns/altsheet/internal/describe"
 )
 
 func TestEveryKeyIsRemovedFromTheWebApp(t *testing.T) {
-	env := map[string]string{"GHOST_IMAGES_KEY": contentKey}
+	env := map[string]string{"ALTSHEET_KEY": contentKey}
 	for name, p := range describe.Keyed {
 		env[p.KeyVariable] = name + strings.Repeat("-7x", 8)
 	}

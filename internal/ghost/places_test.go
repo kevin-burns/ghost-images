@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 const (

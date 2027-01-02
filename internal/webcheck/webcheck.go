@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/audit"
 )
 
 const (
@@ -58,7 +58,7 @@ func (c *Checker) ask(ctx context.Context, method, imageURL string, limit time.D
 	if err != nil {
 		return audit.Gone, "not a web address"
 	}
-	req.Header.Set("User-Agent", "ghost-images")
+	req.Header.Set("User-Agent", "altsheet")
 	res, err := c.http.Do(req)
 	if err != nil {
 		return failure(err)

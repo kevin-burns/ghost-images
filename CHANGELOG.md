@@ -1,9 +1,13 @@
 # Changelog
 
-What changed for people who use `ghost-images`. The notes of each release are its section here.
+What changed for people who use Altsheet. The notes of each release are its section here.
 
 ## [0.2.0]
 
+- **ghost-images is now Altsheet.** The command is `altsheet` and the settings begin with `ALTSHEET_`. The
+  old names of the settings still work, and an index from 0.1.0 is used where it is, with your accepted
+  texts and the history of your writes. Ghost's trademark policy asks other products not to have "Ghost" in
+  their name.
 - Suggests alt text with models of OpenAI, Google Gemini and Anthropic too, with your own API key.
 - Reads the images of tags, authors, newsletters and the site settings too, so they are no longer listed
   as unused, and the audits for broken, external and duplicate images include them. After the update,
@@ -13,7 +17,7 @@ What changed for people who use `ghost-images`. The notes of each release are it
 
 ## [0.1.0]
 
-The first release.
+The first release, under the name ghost-images.
 
 - **Library:** reads the posts and pages of a Ghost site and keeps a local index of every image, where
   it is used and its alt text. A refresh reads only what has changed.

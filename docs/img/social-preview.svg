@@ -2,18 +2,18 @@
   <rect width="1280" height="640" fill="#1f2225"/>
   <rect width="1280" height="6" fill="#e0313f"/>
 
-  <text x="72" y="170" font-family="Menlo" font-weight="bold" font-size="76" fill="#f5f7fa">ghost-images</text>
+  <text x="72" y="170" font-family="Menlo" font-weight="bold" font-size="76" fill="#f5f7fa">Altsheet</text>
   <text font-family="Helvetica Neue, Helvetica, Arial" font-size="34" fill="#d6dbdf">
-    <tspan x="72" y="240">The images on your Ghost site,</tspan>
-    <tspan x="72" y="284">where each one is used, and</tspan>
-    <tspan x="72" y="328">which ones need attention.</tspan>
+    <tspan x="72" y="240">The contact sheet for your</tspan>
+    <tspan x="72" y="284">Ghost blog: every image, where</tspan>
+    <tspan x="72" y="328">it’s used, what needs attention.</tspan>
   </text>
   <text font-family="Helvetica Neue, Helvetica, Arial" font-size="22" fill="#a3acb3">
     <tspan x="72" y="400">Alt text, social cards, broken images, duplicates.</tspan>
     <tspan x="72" y="430">Command line and local web app.</tspan>
-    <tspan x="72" y="476">Independent project, not affiliated with Ghost.</tspan>
+    <tspan x="72" y="476">Ghost is a trademark of Ghost Foundation.</tspan>
   </text>
-  <text x="72" y="580" font-family="Menlo" font-size="22" fill="#c9b27a">brew install kevin-burns/tap/ghost-images</text>
+  <text x="72" y="580" font-family="Menlo" font-size="22" fill="#c9b27a">brew install kevin-burns/tap/altsheet</text>
 
   <rect x="684" y="66" width="540" height="454" rx="10" fill="#111314"/>
   <text x="708" y="102" font-family="Menlo" font-size="13" fill="#c9b27a">01A</text>

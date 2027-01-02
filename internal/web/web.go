@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
-	"github.com/kevin-burns/ghost-images/internal/version"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/version"
 )
 
 // Index is an open index, as far as the app uses it.
@@ -144,7 +144,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	code, rest, slash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	if !s.knows(code) { // a missing code and a wrong one get the same answer
-		http.Error(w, "Open the app with the address that ghost-images serve printed.", http.StatusForbidden)
+		http.Error(w, "Open the app with the address that altsheet serve printed.", http.StatusForbidden)
 		return
 	}
 	if !slash {

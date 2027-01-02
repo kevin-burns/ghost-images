@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kevin-burns/ghost-images/internal/change"
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/change"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 var postID = strings.Repeat("1a", 12)

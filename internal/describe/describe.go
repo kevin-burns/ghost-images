@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 const (

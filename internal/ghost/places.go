@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // siteID is the id of the one document that stands for the settings of the site.

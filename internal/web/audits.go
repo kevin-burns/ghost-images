@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // checks are the last results of the audits that ask other servers. They stay in memory.

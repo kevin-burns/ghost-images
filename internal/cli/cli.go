@@ -15,11 +15,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/change"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
-	"github.com/kevin-burns/ghost-images/internal/version"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/change"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/version"
 )
 
 // Index is an open index that can also be asked questions.
@@ -39,7 +39,7 @@ type Index interface {
 }
 
 // ErrNoIndex is returned by App.Open when there is no index and none may be created.
-var ErrNoIndex = errors.New("no index for this site yet; run: ghost-images refresh")
+var ErrNoIndex = errors.New("no index for this site yet; run: altsheet refresh")
 
 // App is what the commands need from the outside.
 type App struct {
@@ -74,45 +74,45 @@ type App struct {
 	Stderr io.Writer
 }
 
-const usage = `ghost-images builds a local library of the images on a Ghost site.
+const usage = `Altsheet builds a local library of the images on a Ghost site.
 
 Usage:
-  ghost-images refresh [--full] [--json]       read the site and update the local index
-  ghost-images images [--unused] [--json]      list the images and how often each is used
-  ghost-images where-used <image> [--json]     list every place that uses an image
-  ghost-images search <words> [--json]         find images by file name, alt text and caption
-  ghost-images decorative [--undo] <image>...  mark images that need no alt text
-  ghost-images decorative [--json]             list the images marked as decorative
-  ghost-images suggest [--model <model>] [--drafts] [--limit <n>] [--json]
+  altsheet refresh [--full] [--json]       read the site and update the local index
+  altsheet images [--unused] [--json]      list the images and how often each is used
+  altsheet where-used <image> [--json]     list every place that uses an image
+  altsheet search <words> [--json]         find images by file name, alt text and caption
+  altsheet decorative [--undo] <image>...  mark images that need no alt text
+  altsheet decorative [--json]             list the images marked as decorative
+  altsheet suggest [--model <model>] [--drafts] [--limit <n>] [--json]
                                                ask a model for missing or weak alt texts
-  ghost-images suggestions [--json]            list the suggested alt texts
-  ghost-images suggestions accept <n>...       accept suggestions; reject <n>... rejects them
-  ghost-images suggestions edit <n> <text>     accept a suggestion with your own text
-  ghost-images plan [--replace] [--cards] [--json]
+  altsheet suggestions [--json]            list the suggested alt texts
+  altsheet suggestions accept <n>...       accept suggestions; reject <n>... rejects them
+  altsheet suggestions edit <n> <text>     accept a suggestion with your own text
+  altsheet plan [--replace] [--cards] [--json]
                                                show what apply would change
-  ghost-images apply [--replace] [--cards] [--yes] [--json]
+  altsheet apply [--replace] [--cards] [--yes] [--json]
                                                write the accepted alt texts to your site
-  ghost-images undo <n> [--yes] [--json]       take back one write
-  ghost-images history [--json]                list the writes
-  ghost-images history copy <n>                print the post as it was before a write
-  ghost-images audit alt-text [--json]         list images with missing or weak alt text
-  ghost-images audit social-cards [--json]     list posts whose shared link lacks its own image
-  ghost-images audit broken-images [--json]    ask for every image and list those that do not load
-  ghost-images audit external-images [--json]  list images that are on someone else's server
-  ghost-images audit duplicates [--json]       list images that were uploaded more than once
-  ghost-images serve [--port <n>]             start the web app and print its address
-  ghost-images version
+  altsheet undo <n> [--yes] [--json]       take back one write
+  altsheet history [--json]                list the writes
+  altsheet history copy <n>                print the post as it was before a write
+  altsheet audit alt-text [--json]         list images with missing or weak alt text
+  altsheet audit social-cards [--json]     list posts whose shared link lacks its own image
+  altsheet audit broken-images [--json]    ask for every image and list those that do not load
+  altsheet audit external-images [--json]  list images that are on someone else's server
+  altsheet audit duplicates [--json]       list images that were uploaded more than once
+  altsheet serve [--port <n>]             start the web app and print its address
+  altsheet version
 
 <image> is an address, or a file name such as harbour.jpg.
 
 Settings, from the environment:
-  GHOST_IMAGES_URL   the address of the site, for example https://blog.example
-  GHOST_IMAGES_KEY   a Content API key, an Admin API key or a staff access token;
+  ALTSHEET_URL   the address of the site, for example https://blog.example
+  ALTSHEET_KEY   a Content API key, an Admin API key or a staff access token;
                      needed by refresh, suggest, plan, apply and undo, and by
                      serve to read your site; plan, apply and undo cannot use a
                      Content API key
-  GHOST_IMAGES_WRITE  set it to 1 to allow apply and undo to change your site
-  GHOST_IMAGES_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
+  ALTSHEET_WRITE  set it to 1 to allow apply and undo to change your site
+  ALTSHEET_OLLAMA_URL   the address of Ollama; http://127.0.0.1:11434 if not set
   MISTRAL_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, ANTHROPIC_API_KEY
                      the key for models of that provider; only the one you use
 
@@ -131,7 +131,7 @@ func (a App) Run(ctx context.Context, args []string) int {
 		return 0
 	}
 	// Joined errors come one to a line. They are read as one sentence.
-	_, _ = fmt.Fprintf(a.Stderr, "ghost-images: %s\n", clean(strings.ReplaceAll(err.Error(), "\n", "; ")))
+	_, _ = fmt.Fprintf(a.Stderr, "altsheet: %s\n", clean(strings.ReplaceAll(err.Error(), "\n", "; ")))
 	if _, ok := errors.AsType[mistake](err); ok {
 		_, _ = fmt.Fprint(a.Stderr, "\n", usage)
 		return 2
@@ -327,7 +327,7 @@ func (a App) images(ctx context.Context, args []string) error {
 		}
 		fmt.Fprintf(&b, "\n%d images. %s", len(shown), describe(cov))
 		if *unused {
-			b.WriteString("No post, page, tag, author, newsletter or site setting uses these. Before you delete one, check your theme\nand its settings, code injection, snippets and the emails members get: ghost-images does not read those.\n")
+			b.WriteString("No post, page, tag, author, newsletter or site setting uses these. Before you delete one, check your theme\nand its settings, code injection, snippets and the emails members get: altsheet does not read those.\n")
 		}
 		return a.print(b.String())
 	})
@@ -462,7 +462,7 @@ func writeUses(b *strings.Builder, i library.Image, places []library.Placement) 
 	}
 	_ = w.Flush() // writing to a strings.Builder does not fail
 	if len(places) == 0 {
-		b.WriteString("  nothing that ghost-images reads uses it\n")
+		b.WriteString("  nothing that Altsheet reads uses it\n")
 	}
 	b.WriteString("\n")
 }

@@ -438,7 +438,7 @@ func TestServeLibrary(t *testing.T) {
 	b.ok(t, "decorative", "deco.png")
 	a := start(t, b)
 
-	body := a.page("/", "ghost-images dev", `href="https://github.com/kevin-burns/ghost-images"`, "68 images, 1 post", "Last refreshed", "Needs attention (2)", `loading="lazy"`, `referrerpolicy="no-referrer"`,
+	body := a.page("/", "Altsheet dev", `href="https://github.com/kevin-burns/altsheet"`, "68 images, 1 post", "Last refreshed", "Needs attention (2)", `loading="lazy"`, `referrerpolicy="no-referrer"`,
 		"/content/images/size/w600/2026/10/p000.png", `alt="A good long description 0"`, "page=2")
 	if n := strings.Count(body, `<img `); n != 60 {
 		t.Errorf("%d pictures on the first page", n)
@@ -565,7 +565,7 @@ func TestServeReview(t *testing.T) {
 
 	a.page("/review", "<title>Review a.png", "a.png, 3 left to review", "autofocus", "Post 1", "in the text", "ollama/seer", text, "3 open, 0 accepted, 0 rejected",
 		`data-limit="191"`, `data-key="a"`, `data-key="r"`, `data-key="s"`, `name="shown" value="`+text+`"`, "data-shortcuts", "<kbd hidden>",
-		"Nothing is changed on your site", "GHOST_IMAGES_WRITE=1 ghost-images apply")
+		"Nothing is changed on your site", "ALTSHEET_WRITE=1 altsheet apply")
 	got := a.post("/review/1", accept())
 	contains(t, got.body, "b.png", "2 open, 1 accepted", "Accepted a.png.")
 	if got.path != "/review?id=2&done=1" {
@@ -778,7 +778,7 @@ func TestServeRefusesAWrongCommandLine(t *testing.T) {
 	// A wrong setting is said at the start, and not on a page.
 	var out, errs strings.Builder
 	code := run(t.Context(), []string{"serve"}, func(string) string { return "" }, strings.NewReader(""), &out, &errs)
-	if code != 1 || out.Len() != 0 || !strings.Contains(errs.String(), "GHOST_IMAGES_URL") {
+	if code != 1 || out.Len() != 0 || !strings.Contains(errs.String(), "ALTSHEET_URL") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errs.String())
 	}
 }

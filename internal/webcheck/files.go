@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/audit"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/audit"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 // readTimeout is for a whole file, which can be a photo straight from a camera.

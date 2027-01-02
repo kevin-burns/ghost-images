@@ -29,7 +29,7 @@ func Current() Build {
 }
 
 func of(version string, info *debug.BuildInfo) Build {
-	b := Build{Version: version, Source: "https://github.com/kevin-burns/ghost-images"}
+	b := Build{Version: version, Source: "https://github.com/kevin-burns/altsheet"}
 	changed := false
 	for _, s := range info.Settings {
 		switch s.Key {

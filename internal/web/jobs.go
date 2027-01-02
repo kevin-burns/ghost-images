@@ -213,7 +213,7 @@ func (j *jobs) start(k kind, do func(ctx context.Context, update func(func(*stat
 	return nil
 }
 
-var errPanic = errors.New("something went wrong inside ghost-images, so this work ended early")
+var errPanic = errors.New("something went wrong inside Altsheet, so this work ended early")
 
 // recovered runs do, and makes an error of a panic, so that a fault in one piece of work does
 // not end the app.

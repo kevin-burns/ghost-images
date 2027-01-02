@@ -1,8 +1,10 @@
-# ghost-images
+# Altsheet
 
-![ghost-images: the images on your Ghost site, where each one is used, and which ones need attention. On the right, a contact sheet of nine drawn pictures. Two have a red circle, with the labels "No alt" and "File name".](docs/img/social-preview.png)
+![Altsheet, the contact sheet for your Ghost blog: the images on your site, where each one is used, and which ones need attention. On the right, a contact sheet of nine drawn pictures. Two have a red circle, with the labels "No alt" and "File name".](docs/img/social-preview.png)
 
-`ghost-images` is a local image library and audit for [Ghost](https://ghost.org) sites. It finds the
+**The contact sheet for your Ghost blog: every image, where you use it, and which ones need attention.**
+
+Altsheet is a local image library and audit for [Ghost](https://ghost.org)® sites. It finds the
 images that your site uses, and shows where each one is used. It reads posts, pages, tags, authors,
 newsletters and the site settings.
 
@@ -13,7 +15,7 @@ It also shows which images need attention:
 - images that do not load
 - images on the server of someone else
 
-The Admin API of Ghost can upload an image, but it cannot list the images. `ghost-images` makes the list
+The Admin API of Ghost can upload an image, but it cannot list the images. Altsheet makes the list
 from the content that it reads through Ghost's own APIs. It is meant for Ghost(Pro) and for
 self-hosted sites.
 
@@ -42,19 +44,28 @@ Only `apply` and `undo` can change your site, and only if you
 With [Homebrew](https://brew.sh), on macOS or Linux:
 
 ```sh
-brew install kevin-burns/tap/ghost-images
+brew install kevin-burns/tap/altsheet
 ```
 
 With [Go](https://go.dev/dl/), on any system:
 
 ```sh
-go install github.com/kevin-burns/ghost-images@latest
+go install github.com/kevin-burns/altsheet@latest
 ```
 
 You can also download the archive for your system from the
-[releases page](https://github.com/kevin-burns/ghost-images/releases). There are archives for macOS, Linux
+[releases page](https://github.com/kevin-burns/altsheet/releases). There are archives for macOS, Linux
 and Windows. The macOS binaries are signed, and Apple notarised them. macOS checks this online when you
 run one for the first time.
+
+### If you used ghost-images
+
+Altsheet had the name `ghost-images` in version 0.1.0. Install Altsheet, then use the command `altsheet`.
+
+- Altsheet continues to use the index that you have, in its old folder. It keeps your accepted texts and
+  the history of your writes.
+- Settings with the old names, such as `GHOST_IMAGES_URL`, continue to work. If you set both names,
+  Altsheet uses the new one.
 
 ## Try it
 
@@ -64,12 +75,12 @@ run one for the first time.
 4. Ask about your images.
 
 ```sh
-export GHOST_IMAGES_URL=https://blog.example
-export GHOST_IMAGES_KEY=...        # keep this key secret
+export ALTSHEET_URL=https://blog.example
+export ALTSHEET_KEY=...        # keep this key secret
 
-ghost-images refresh
-ghost-images images
-ghost-images where-used harbour.jpg
+altsheet refresh
+altsheet images
+altsheet where-used harbour.jpg
 ```
 
 `where-used` accepts a file name or a full address. It shows each use with its alt text. The blog in this
@@ -114,7 +125,7 @@ For scripts, add `--json` to any command except `serve`. `history copy` always p
 
 ## What counts as an image
 
-| in the post | how `ghost-images` sees it |
+| in the post | how Altsheet sees it |
 |---|---|
 | Image and gallery cards, and images inside HTML and Markdown cards | your content. You can set the alt text |
 | Header, signup, product, call-to-action, audio and video cards | a card image. The lists show it, but the alt-text audit does not check it |
@@ -123,7 +134,7 @@ For scripts, add `--json` to any command except `serve`. `history copy` always p
 The alt-text audit does not check card images, because Ghost has no field for their alt text. Ghost
 writes a fixed value or no value, so you cannot correct it.
 
-Ghost serves resized copies of each upload. `ghost-images` counts them as one image, so a photo at four
+Ghost serves resized copies of each upload. Altsheet counts them as one image, so a photo at four
 widths appears once. It ignores `data:` images.
 
 ### The original file
@@ -154,13 +165,13 @@ Admin API key.
 | Drafts | no | yes |
 | Images of tags, authors and newsletters, and the site's logo, icon, cover and social cards | only public ones | yes |
 
-For this reason, `ghost-images` never calls an image unused when you use a Content API key.
+For this reason, Altsheet never calls an image unused when you use a Content API key.
 
 You can also use a staff access token in place of an Admin API key. It has the permissions of that staff
-member. If the role may not read something, the output names it. Then `ghost-images` also calls no image
+member. If the role may not read something, the output names it. Then Altsheet also calls no image
 unused.
 
-How `ghost-images` handles keys:
+How Altsheet handles keys:
 
 - It never sends an Admin API key. Each request has a token that the key signed. The token is valid for
   four minutes.
@@ -175,20 +186,20 @@ list with gaps.
 
 ## Settings
 
-`ghost-images` reads its settings from the environment.
+Altsheet reads its settings from the environment.
 
 | variable | what it is |
 |---|---|
-| `GHOST_IMAGES_URL` | the address of your site |
-| `GHOST_IMAGES_KEY` | a Content API key, an Admin API key or a staff access token. `refresh`, `suggest`, `plan`, `apply` and `undo` need it, and `serve` needs it to read your site. `plan`, `apply` and `undo` cannot use a Content API key |
-| `GHOST_IMAGES_WRITE` | must be `1` for `apply` and `undo` to change your site |
-| `GHOST_IMAGES_OLLAMA_URL` | the address of Ollama. The default is `http://127.0.0.1:11434` |
+| `ALTSHEET_URL` | the address of your site |
+| `ALTSHEET_KEY` | a Content API key, an Admin API key or a staff access token. `refresh`, `suggest`, `plan`, `apply` and `undo` need it, and `serve` needs it to read your site. `plan`, `apply` and `undo` cannot use a Content API key |
+| `ALTSHEET_WRITE` | must be `1` for `apply` and `undo` to change your site |
+| `ALTSHEET_OLLAMA_URL` | the address of Ollama. The default is `http://127.0.0.1:11434` |
 | `MISTRAL_API_KEY` | the key for Mistral models |
 | `OPENAI_API_KEY` | the key for OpenAI models |
 | `GEMINI_API_KEY` | the key for Google Gemini models |
 | `ANTHROPIC_API_KEY` | the key for Anthropic models |
 
-You need a model key only for the provider that you use. `ghost-images` never stores a key.
+You need a model key only for the provider that you use. Altsheet never stores a key.
 
 ## Search
 
@@ -220,7 +231,7 @@ An empty alt text is correct for an image that is only decoration. Ghost has no 
 you mark it here:
 
 ```sh
-ghost-images decorative divider.png
+altsheet decorative divider.png
 ```
 
 The audit then accepts this image without an alt text in every place, and says how many places it left
@@ -233,12 +244,12 @@ output.
 ## Suggesting alt text
 
 `suggest` asks a model for an alt text in each place that `audit alt-text` reports. It uses the index, so
-run `refresh` first. It also reads those posts from your site again, so it needs `GHOST_IMAGES_KEY`.
+run `refresh` first. It also reads those posts from your site again, so it needs `ALTSHEET_KEY`.
 
 ```sh
 ollama pull glm-5.3-flash:cloud
-ghost-images suggest --model ollama/glm-5.3-flash:cloud --limit 5
-ghost-images suggestions
+altsheet suggest --model ollama/glm-5.3-flash:cloud --limit 5
+altsheet suggestions
 ```
 
 `suggest` changes nothing on your site. It keeps the suggestions in the local index. A model can be wrong.
@@ -246,7 +257,7 @@ Read each suggestion and compare it with the image before you accept it.
 
 ### Choosing a model
 
-There is no default model. Give one with `--model provider/name`. `ghost-images` remembers it for the site,
+There is no default model. Give one with `--model provider/name`. Altsheet remembers it for the site,
 so you can leave out `--model` in later runs.
 
 | provider | what it needs |
@@ -294,7 +305,7 @@ question. It does not wait for you to confirm.
 not apply to paid use, or to use in the European Economic Area, Switzerland and the United Kingdom. See
 [Google's terms](https://ai.google.dev/gemini-api/terms).
 
-`ghost-images` asks OpenAI and Google not to store the request for later use. Each provider has its own rules
+Altsheet asks OpenAI and Google not to store the request for later use. Each provider has its own rules
 for how long it keeps data, for example to find abuse.
 
 `suggest` leaves out posts and pages that are not published, such as drafts. With `--drafts`, it sends
@@ -317,13 +328,13 @@ SVG, does not count as a failure.
 ### Reviewing
 
 ```sh
-ghost-images suggestions                          # list them, each with a number
-ghost-images suggestions accept 1 2
-ghost-images suggestions reject 3
-ghost-images suggestions edit 4 "your own text"   # accepts your text instead
+altsheet suggestions                          # list them, each with a number
+altsheet suggestions accept 1 2
+altsheet suggestions reject 3
+altsheet suggestions edit 4 "your own text"   # accepts your text instead
 ```
 
-`ghost-images` only records that you accepted a suggestion. To write it to your site, use
+Altsheet only records that you accepted a suggestion. To write it to your site, use
 [`apply`](#changing-your-site).
 
 Your own text must pass the same checks as the text of a model:
@@ -403,15 +414,15 @@ downloads only files of equal size. It changes and deletes nothing.
 
 ## The local index
 
-`ghost-images` keeps what it read in one SQLite file on your computer. It sends the file nowhere. But
+Altsheet keeps what it read in one SQLite file on your computer. It sends the file nowhere. But
 [`suggest`](#suggesting-alt-text) sends images and post text to the model that you choose.
 
 Each site has its own file:
 
 | system | folder |
 |---|---|
-| macOS and Linux | `~/.local/share/ghost-images`, or `ghost-images` in `XDG_DATA_HOME` if you set it |
-| Windows | `%LOCALAPPDATA%\ghost-images` |
+| macOS and Linux | `~/.local/share/altsheet`, or `altsheet` in `XDG_DATA_HOME` if you set it |
+| Windows | `%LOCALAPPDATA%\altsheet` |
 
 The file holds the titles of your drafts. On macOS and Linux, only you can read the file.
 
@@ -424,7 +435,7 @@ them:
 - the history of writes, with a copy of each post from before each write. A copy has the full text of the
   post, also of a draft
 
-No refresh removes these items. `ghost-images` can read everything else from Ghost again.
+No refresh removes these items. Altsheet can read everything else from Ghost again.
 
 ### What a refresh does
 
@@ -439,9 +450,9 @@ key, `refresh` reads everything again, because the two keys see different things
 ### Limits
 
 - **"Unused" means that no post, page, tag, author, newsletter or site setting uses the image.**
-  `ghost-images` does not read theme files, theme settings, code injection or snippets. It also does not
+  Altsheet does not read theme files, theme settings, code injection or snippets. It also does not
   read emails that are not posts, such as welcome emails. Check all of these before you delete an image.
-- **`ghost-images` can call an image unused only if it saw the image in use before.** Ghost does not list
+- **Altsheet can call an image unused only if it saw the image in use before.** Ghost does not list
   uploads. So an image that was unused before the first refresh stays unknown.
 - A draft without text can change although its time does not change. Use `refresh --full` to find such a
   change.
@@ -452,22 +463,22 @@ key, `refresh` reads everything again, because the two keys see different things
 command writes to your site.
 
 ```sh
-ghost-images plan                         # show what would change
-GHOST_IMAGES_WRITE=1 ghost-images apply   # show it again, ask, then write
-ghost-images history
-GHOST_IMAGES_WRITE=1 ghost-images undo 1  # put the old texts of write 1 back
+altsheet plan                      # show what would change
+ALTSHEET_WRITE=1 altsheet apply    # show it again, ask, then write
+altsheet history
+ALTSHEET_WRITE=1 altsheet undo 1   # put the old texts of write 1 back
 ```
 
 In these examples, the permission is valid for one command only.
 
-A write needs two things: `GHOST_IMAGES_WRITE=1` and your answer. `apply` and `undo` ask before they write.
+A write needs two things: `ALTSHEET_WRITE=1` and your answer. `apply` and `undo` ask before they write.
 They continue only if you answer `y` or `yes`. `--yes` skips the question, and `--json` needs `--yes`. Both
 commands need an Admin API key or a staff access token.
 
 ### What the plan shows
 
 `plan` reads each post from your site as it is now. It changes nothing and does not need
-`GHOST_IMAGES_WRITE`. It shows each new alt text. It also shows what it leaves out, and why:
+`ALTSHEET_WRITE`. It shows each new alt text. It also shows what it leaves out, and why:
 
 - It leaves out a post that changed after the last refresh. Run `refresh` first.
 - It keeps a weak alt text, unless you add `--replace`.
@@ -539,7 +550,7 @@ rest.
 ## The web app
 
 ```sh
-ghost-images serve
+altsheet serve
 ```
 
 1. Run the command. It starts a web app on your computer and prints an address.
@@ -573,7 +584,7 @@ every suggestion when it arrives, so the next run continues from there. It keeps
 until the program ends.
 
 The "Unused" filter shows the same images as `images --unused`. See [Limits](#limits) for what
-`ghost-images` does not read.
+Altsheet does not read.
 
 Your browser loads the pictures from the servers that hold them. So those servers see requests from your
 computer. For an upload, the library asks for Ghost's copy with a width of 600 pixels.
@@ -595,7 +606,7 @@ You need the Go version in [go.mod](go.mod). For `make lint`, you also need
 [golangci-lint](https://golangci-lint.run).
 
 ```sh
-make build              # writes ./ghost-images
+make build              # writes ./altsheet
 make test               # run the tests, which never call a live site
 make lint
 make precommit-install  # install the git hooks
@@ -611,3 +622,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 ## Licence
 
 [MIT](LICENSE)
+
+## Trademark
+
+Altsheet is an independent project. It is not affiliated with Ghost Foundation.
+
+Ghost is a trademark of Ghost Foundation - https://ghost.org

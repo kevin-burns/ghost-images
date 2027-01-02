@@ -1,4 +1,4 @@
-module github.com/kevin-burns/ghost-images
+module github.com/kevin-burns/altsheet
 
 go 1.27.5
 

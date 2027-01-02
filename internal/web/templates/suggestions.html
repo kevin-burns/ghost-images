@@ -9,5 +9,5 @@
 <button class="btn" name="action" value="reject" aria-describedby="t{{.ID}}">Reject</button>
 <a class="btn" href="{{at "/review"}}?id={{.ID}}" aria-describedby="t{{.ID}}">Open</a></form></li>{{end}}</ul>
 {{template "pager" .Items}}
-<p class="hint">Nothing is changed on your site. To write the accepted texts, run <code>ghost-images plan</code>, then <code>GHOST_IMAGES_WRITE=1 ghost-images apply</code>.</p>
+<p class="hint">Nothing is changed on your site. To write the accepted texts, run <code>altsheet plan</code>, then <code>ALTSHEET_WRITE=1 altsheet apply</code>.</p>
 {{end}}{{end}}

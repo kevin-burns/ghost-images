@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/kevin-burns/ghost-images/internal/change"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/change"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 	_ "modernc.org/sqlite" // the "sqlite" driver, without cgo
 )
 
@@ -215,9 +215,9 @@ func (x *Index) prepare(ctx context.Context) error {
 		case found == len(migrations):
 			return nil
 		case found > len(migrations):
-			return errors.New("it was made by a newer ghost-images")
+			return errors.New("it was made by a newer version of Altsheet")
 		case found < 0 || (found == 0 && tables != 0):
-			return errors.New("it is not a ghost-images index")
+			return errors.New("it is not an Altsheet index")
 		}
 		for _, m := range migrations[found:] {
 			if _, err := tx.ExecContext(ctx, m); err != nil {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 // world is a site that can be written to, and the history.

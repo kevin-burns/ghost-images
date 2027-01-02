@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 var t0 = time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)

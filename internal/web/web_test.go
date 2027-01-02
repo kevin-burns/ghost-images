@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
 )
 
 const secret = "a-very-secret-key"

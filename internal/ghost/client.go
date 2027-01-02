@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 )
 
 const (
@@ -285,7 +285,7 @@ func (c *Client) send(ctx context.Context, method, resource string, q url.Values
 		return nil, refused{errors.New("the site address cannot be used in a request")}
 	}
 	req.Header.Set("Accept-Version", "v5.0")
-	req.Header.Set("User-Agent", "ghost-images")
+	req.Header.Set("User-Agent", "altsheet")
 	if data != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

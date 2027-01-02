@@ -1,4 +1,4 @@
-// Command ghost-images is a command-line image library and audit for Ghost sites.
+// Command altsheet is a command-line image library and audit for Ghost sites.
 package main
 
 import (
@@ -17,16 +17,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/ghost-images/internal/change"
-	"github.com/kevin-burns/ghost-images/internal/cli"
-	"github.com/kevin-burns/ghost-images/internal/describe"
-	"github.com/kevin-burns/ghost-images/internal/ghost"
-	"github.com/kevin-burns/ghost-images/internal/index"
-	"github.com/kevin-burns/ghost-images/internal/library"
-	"github.com/kevin-burns/ghost-images/internal/suggest"
-	"github.com/kevin-burns/ghost-images/internal/version"
-	"github.com/kevin-burns/ghost-images/internal/web"
-	"github.com/kevin-burns/ghost-images/internal/webcheck"
+	"github.com/kevin-burns/altsheet/internal/change"
+	"github.com/kevin-burns/altsheet/internal/cli"
+	"github.com/kevin-burns/altsheet/internal/describe"
+	"github.com/kevin-burns/altsheet/internal/ghost"
+	"github.com/kevin-burns/altsheet/internal/index"
+	"github.com/kevin-burns/altsheet/internal/library"
+	"github.com/kevin-burns/altsheet/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/version"
+	"github.com/kevin-burns/altsheet/internal/web"
+	"github.com/kevin-burns/altsheet/internal/webcheck"
 )
 
 func main() {
@@ -38,6 +38,7 @@ func main() {
 
 // run connects the adapters. It is the only place that knows them all.
 func run(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+	getenv = withOldNames(getenv)
 	files := webcheck.New()
 	app := cli.App{
 		Connect: func() (library.Source, error) {
@@ -45,9 +46,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 			if err != nil {
 				return nil, err
 			}
-			client, err := ghost.Connect(getenv("GHOST_IMAGES_URL"), key)
+			client, err := ghost.Connect(getenv("ALTSHEET_URL"), key)
 			if err != nil {
-				return nil, fmt.Errorf("GHOST_IMAGES_URL: %w", err)
+				return nil, fmt.Errorf("ALTSHEET_URL: %w", err)
 			}
 			return client, nil
 		},
@@ -80,7 +81,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 				}
 				return m, nil
 			}
-			m, err := describe.Ollama(ctx, cmp.Or(getenv("GHOST_IMAGES_OLLAMA_URL"), "http://127.0.0.1:11434"), name)
+			m, err := describe.Ollama(ctx, cmp.Or(getenv("ALTSHEET_OLLAMA_URL"), "http://127.0.0.1:11434"), name)
 			if err != nil {
 				return nil, err
 			}
@@ -91,7 +92,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 			if err != nil {
 				return nil, err
 			}
-			r, err := ghost.NewReader(getenv("GHOST_IMAGES_URL"), key, cards)
+			r, err := ghost.NewReader(getenv("ALTSHEET_URL"), key, cards)
 			if err != nil {
 				return nil, err
 			}
@@ -99,14 +100,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		},
 		// Without the setting, nothing that can write is made.
 		Editor: func(cards bool) (change.Writer, error) {
-			if getenv("GHOST_IMAGES_WRITE") != "1" {
-				return nil, errors.New("writing to your site is locked; set GHOST_IMAGES_WRITE=1 to allow it")
+			if getenv("ALTSHEET_WRITE") != "1" {
+				return nil, errors.New("writing to your site is locked; set ALTSHEET_WRITE=1 to allow it")
 			}
 			key, err := apiKey(getenv)
 			if err != nil {
 				return nil, err
 			}
-			e, err := ghost.NewEditor(getenv("GHOST_IMAGES_URL"), key, cards)
+			e, err := ghost.NewEditor(getenv("ALTSHEET_URL"), key, cards)
 			if err != nil {
 				return nil, err
 			}
@@ -123,9 +124,21 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	return app.Run(ctx, args)
 }
 
+// withOldNames also reads the settings by the names they had when Altsheet was ghost-images. A
+// setting with the new name wins.
+func withOldNames(getenv func(string) string) func(string) string {
+	return func(name string) string {
+		value := getenv(name)
+		if rest, ours := strings.CutPrefix(name, "ALTSHEET_"); ours && value == "" {
+			return getenv("GHOST_IMAGES_" + rest)
+		}
+		return value
+	}
+}
+
 // secrets are the values that must not reach a browser.
 func secrets(getenv func(string) string) []string {
-	keys := []string{getenv("GHOST_IMAGES_KEY")}
+	keys := []string{getenv("ALTSHEET_KEY")}
 	for _, p := range describe.Keyed {
 		keys = append(keys, getenv(p.KeyVariable))
 	}
@@ -177,13 +190,13 @@ func redactor(keys ...string) func(string) string {
 }
 
 func apiKey(getenv func(string) string) (ghost.Key, error) {
-	text := getenv("GHOST_IMAGES_KEY")
+	text := getenv("ALTSHEET_KEY")
 	if text == "" {
-		return ghost.Key{}, errors.New("set GHOST_IMAGES_KEY to a Ghost API key")
+		return ghost.Key{}, errors.New("set ALTSHEET_KEY to a Ghost API key")
 	}
 	key, err := ghost.ParseKey(text)
 	if err != nil {
-		return ghost.Key{}, fmt.Errorf("GHOST_IMAGES_KEY: %w", err)
+		return ghost.Key{}, fmt.Errorf("ALTSHEET_KEY: %w", err)
 	}
 	return key, nil
 }
@@ -193,9 +206,9 @@ var notInFileName = regexp.MustCompile(`[^a-z0-9.-]+`)
 // indexPath is one file for each site. Two addresses that give the same name are still told
 // apart, because the index records its site and refuses another.
 func indexPath(getenv func(string) string) (string, error) {
-	site, err := url.Parse(strings.TrimSpace(getenv("GHOST_IMAGES_URL")))
+	site, err := url.Parse(strings.TrimSpace(getenv("ALTSHEET_URL")))
 	if err != nil || site.Host == "" {
-		return "", errors.New("set GHOST_IMAGES_URL to the address of your site, for example https://blog.example")
+		return "", errors.New("set ALTSHEET_URL to the address of your site, for example https://blog.example")
 	}
 	dir := getenv("XDG_DATA_HOME")
 	if runtime.GOOS == "windows" {
@@ -209,5 +222,14 @@ func indexPath(getenv func(string) string) (string, error) {
 		dir = filepath.Join(home, ".local", "share")
 	}
 	name := notInFileName.ReplaceAllString(strings.ToLower(site.Host+strings.TrimRight(site.Path, "/")), "_")
-	return filepath.Join(dir, "ghost-images", name+".db"), nil
+	path := filepath.Join(dir, "altsheet", name+".db")
+	// An index from before the name changed stays where it is: it holds accepted texts and the
+	// copies that undo needs, and another process may have it open.
+	old := filepath.Join(dir, "ghost-images", name+".db")
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(old); err == nil {
+			return old, nil
+		}
+	}
+	return path, nil
 }

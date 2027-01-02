@@ -13,7 +13,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/kevin-burns/ghost-images/internal/library"
+	"github.com/kevin-burns/altsheet/internal/library"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	gmhtml "github.com/yuin/goldmark/renderer/html"
@@ -40,7 +40,7 @@ type cardImage struct {
 	spot spot
 }
 
-const probe = "ghostimagesprobe"
+const probe = "altsheetprobe"
 
 // readCard reads the images of a card as the rest of this package does.
 func readCard(kind, src string) (uses, error) {

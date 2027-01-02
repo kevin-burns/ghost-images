@@ -1,4 +1,4 @@
-// Package library holds what ghost-images knows about the images on a site, in terms that do
+// Package library holds what Altsheet knows about the images on a site, in terms that do
 // not depend on any one CMS. Adapters such as internal/ghost translate into these types.
 package library
 
