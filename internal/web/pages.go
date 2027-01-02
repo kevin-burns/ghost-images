@@ -23,7 +23,10 @@ var templates embed.FS
 func (s *Server) parsePages() map[string]*template.Template {
 	funcs := template.FuncMap{
 		"web": webAddress, "role": roleName, "count": count, "when": when, "base": library.FileName,
-		"lower": strings.ToLower, "middle": middle,
+		"undoing": undoPath,
+		"copied":  func(id int64) string { return fmt.Sprintf("/history/%d/copy", id) },
+		"option":  func(name, on, text, button string) option { return option{name, on, text, button} },
+		"lower":   strings.ToLower, "middle": middle,
 		// at is the address of a path of the app. Every link, form and asset goes through it.
 		"at": func(path string) string { return s.prefix + path },
 		// thumb is a small picture to stand beside the name of the image.
@@ -38,7 +41,8 @@ func (s *Server) parsePages() map[string]*template.Template {
 	base := template.Must(template.New("layout.html").Funcs(funcs).ParseFS(templates, "templates/layout.html", "templates/parts.html"))
 	out := map[string]*template.Template{}
 	for _, name := range []string{"library", "image", "refresh", "audits", "alt-text", "social-cards", "external-images",
-		"broken-images", "duplicates", "review", "suggestions", "suggest", "confirm", "run", "empty", "error"} {
+		"broken-images", "duplicates", "review", "suggestions", "suggest", "confirm", "run", "empty", "error",
+		"changes", "changes-confirm", "changes-run", "history", "undo"} {
 		out[name] = template.Must(template.Must(base.Clone()).ParseFS(templates, "templates/"+name+".html"))
 	}
 	return out
@@ -56,8 +60,13 @@ type view struct {
 	// Reload is set on the page of running work, which reloads itself without a script.
 	Reload bool
 	Data   any
-	Build  version.Build
+	// Write is set if the app may write to the site, and Writing while it does.
+	Write, Writing bool
+	Build          version.Build
 }
+
+// option is a choice for the next run, with the button that makes or unmakes it.
+type option struct{ Name, On, Text, Button string }
 
 // answer is what a handler wants shown: a page, or else the address to go to.
 type answer struct {
@@ -141,9 +150,9 @@ func (s *Server) failure(r *http.Request, err error) answer {
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, a answer) {
-	a.view.Build = s.cfg.Build
+	a.view.Build, a.view.Write = s.cfg.Build, s.cfg.Editor != nil
 	if work, ok := s.jobs.current(); ok && work.Running() {
-		a.view.Work = &work
+		a.view.Work, a.view.Writing = &work, work.Kind == writes
 		a.view.Reload = work.Path() == r.URL.Path
 	}
 	a.view.Look, a.view.Here = looks[0], "/"

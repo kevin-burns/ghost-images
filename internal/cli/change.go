@@ -11,37 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kevin-burns/altsheet/internal/audit"
 	"github.com/kevin-burns/altsheet/internal/change"
 	"github.com/kevin-burns/altsheet/internal/library"
-	"github.com/kevin-burns/altsheet/internal/suggest"
+	"github.com/kevin-burns/altsheet/internal/writing"
 )
-
-// wishes are the accepted texts for every use that the audit reports in their place. A place can
-// hold several uses.
-func wishes(ctx context.Context, idx Index) ([]change.Wish, error) {
-	report, err := audit.AltTextIn(ctx, idx)
-	if err != nil {
-		return nil, err
-	}
-	items, err := suggest.List(ctx, idx, report.Findings)
-	if err != nil {
-		return nil, err
-	}
-	accepted := map[suggest.Place]string{}
-	for _, i := range items {
-		if i.State == suggest.Accepted {
-			accepted[i.Place] = i.Text
-		}
-	}
-	var out []change.Wish
-	for _, f := range report.Findings {
-		if text, ok := accepted[suggest.PlaceOf(f.Placement)]; ok {
-			out = append(out, change.Wish{Placement: f.Placement, Text: text})
-		}
-	}
-	return out, nil
-}
 
 func (a App) plan(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("plan", flag.ContinueOnError)
@@ -56,7 +29,7 @@ func (a App) plan(ctx context.Context, args []string) error {
 		return err
 	}
 	return a.ask(ctx, func(idx Index, cov library.Coverage) error {
-		want, err := wishes(ctx, idx)
+		want, err := writing.Wishes(ctx, idx)
 		if err != nil {
 			return err
 		}
@@ -127,7 +100,7 @@ func (a App) apply(ctx context.Context, args []string) error {
 		return err
 	}
 	return a.ask(ctx, func(idx Index, _ library.Coverage) error {
-		want, err := wishes(ctx, idx)
+		want, err := writing.Wishes(ctx, idx)
 		if err != nil {
 			return err
 		}
@@ -135,7 +108,7 @@ func (a App) apply(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return a.write(ctx, idx, src, writer, plans, o, nil)
+		return a.write(ctx, idx, src, writer, plans, o)
 	})
 }
 
@@ -153,46 +126,22 @@ func (a App) undo(ctx context.Context, args []string) error {
 	}
 	// The lock is checked now. Whether cards may change is what the write's record says.
 	o := writeOptions{yes: *yes, json: *asJSON}
-	writer, src, err := a.writes(o)
+	_, src, err := a.writes(o)
 	if err != nil {
 		return err
 	}
 	return a.ask(ctx, func(idx Index, _ library.Coverage) error {
-		records, err := idx.Records(ctx)
+		p, writer, err := writing.PlanUndo(ctx, idx, a.Editor, id)
 		if err != nil {
 			return err
 		}
-		if i := slices.IndexFunc(records, func(r change.Record) bool { return r.ID == id }); i >= 0 && records[i].Cards {
-			o.cards = true
-			if writer, err = a.Editor(true); err != nil {
-				return err
-			}
-		}
-		p, err := change.PlanUndo(ctx, writer, change.Record{ID: id}, records)
-		if err != nil {
-			return err
-		}
-		wasUndo := slices.ContainsFunc(records, func(r change.Record) bool { return r.ID == id && r.Undoes != 0 })
-		return a.write(ctx, idx, src, writer, []change.PostPlan{p}, o, func(res change.Result) error {
-			// Taking back an undo brings the accepted texts back, so there is nothing to review.
-			if wasUndo {
-				return nil
-			}
-			// Also where the outcome is not known: the text may be gone from the site.
-			var back []suggest.Place
-			for _, w := range slices.Concat(res.Written, res.Unknown) {
-				for _, e := range w.Edits {
-					back = append(back, suggest.Place{Document: w.Document.Ref(), Image: e.Image, Role: e.Role})
-				}
-			}
-			return suggest.Reopen(context.WithoutCancel(ctx), idx, back)
-		})
+		o.cards = p.Cards
+		return a.write(ctx, idx, src, writer, []change.PostPlan{p}, o)
 	})
 }
 
-// write shows the plans, asks, makes the changes, reports them and refreshes the index. after,
-// if set, is given what was done.
-func (a App) write(ctx context.Context, idx Index, src library.Source, writer change.Writer, plans []change.PostPlan, o writeOptions, after func(change.Result) error) error {
+// write shows the plans, asks, makes the changes, reports them and refreshes the index.
+func (a App) write(ctx context.Context, idx Index, src library.Source, writer change.Writer, plans []change.PostPlan, o writeOptions) error {
 	alts, posts := count(plans)
 	if !o.json {
 		var b strings.Builder
@@ -218,8 +167,8 @@ func (a App) write(ctx context.Context, idx Index, src library.Source, writer ch
 	}.Apply(ctx, plans)
 
 	var afterErr, printErr error
-	if after != nil && len(res.Written)+len(res.Unknown) > 0 {
-		afterErr = after(res)
+	if len(plans) == 1 && plans[0].Undoes != 0 {
+		afterErr = writing.Reopen(ctx, idx, plans[0].Undoes, res)
 	}
 	switch {
 	case o.json:
@@ -229,14 +178,7 @@ func (a App) write(ctx context.Context, idx Index, src library.Source, writer ch
 	}
 	err = errors.Join(err, afterErr, printErr)
 
-	if len(res.Written) == 0 && len(res.Unknown) == 0 {
-		return err
-	}
-	var written []library.Ref
-	for _, w := range slices.Concat(res.Written, res.Unknown) {
-		written = append(written, w.Document.Ref())
-	}
-	_, refreshErr := library.Refresh(ctx, src, idx, false, a.Now(), written...)
+	refreshErr := writing.Refresh(ctx, src, idx, a.Now(), res)
 	switch {
 	case refreshErr == nil:
 		return err

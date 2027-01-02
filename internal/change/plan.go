@@ -24,7 +24,21 @@ type Left struct {
 	// InCard is set if the image is left alone because of an HTML or Markdown card: changing
 	// cards was not allowed, or the place of its alt text in the card cannot be told apart.
 	InCard bool
+	// Why is set for the reasons that the owner can do something about.
+	Why Why
 }
+
+// Why is a reason to leave a use out that the owner can do away with.
+type Why string
+
+const (
+	// Weak means that the use has an alt text already, and replacing was not asked for.
+	Weak Why = "weak"
+	// InCards means that the use is in a card, and changing cards was not allowed.
+	InCards Why = "cards"
+	// Stale means that the document has changed since the last refresh.
+	Stale Why = "stale"
+)
 
 // PostPlan is what to do to one post or page.
 type PostPlan struct {
@@ -82,17 +96,20 @@ func Plan(ctx context.Context, r Reader, wishes []Wish, replace bool) ([]PostPla
 			}
 			seen[e] = true
 			reason, inCard := "", false
+			var why Why
 			switch {
 			case gone:
 				reason = fmt.Sprintf("the %s is no longer on the site", ref.Kind)
 			case !post.UpdatedAt.Equal(w.Placement.Document.UpdatedAt):
 				reason = fmt.Sprintf("the %s has changed since the last refresh; run refresh first", ref.Kind)
+				why = Stale
 			case uses(post.Editable, e.Image, e.Role, e.Old) == 0 && uses(post.Images, e.Image, e.Role, e.Old) > 0:
-				reason, inCard = cardReason(post.Cards), true
+				reason, inCard, why = cardReason(post.Cards), true, cardWhy(post.Cards)
 			case uses(post.Editable, e.Image, e.Role, e.Old) == 0:
 				reason = "the image no longer has the alt text that it had"
 			case e.Old != "" && !replace:
 				reason = "the image has a weak alt text already, and replacing was not asked for"
+				why = Weak
 			case e.New == "":
 				reason = "there is no new text"
 			case e.New == e.Old:
@@ -100,11 +117,11 @@ func Plan(ctx context.Context, r Reader, wishes []Wish, replace bool) ([]PostPla
 			default:
 				reason = p.take(r, e)
 				if reason == "" && uses(post.Images, e.Image, e.Role, e.Old) > uses(post.Editable, e.Image, e.Role, e.Old) {
-					p.Left = append(p.Left, Left{u, cardReason(post.Cards), true})
+					p.Left = append(p.Left, Left{u, cardReason(post.Cards), true, cardWhy(post.Cards)})
 				}
 			}
 			if reason != "" {
-				p.Left = append(p.Left, Left{u, reason, inCard})
+				p.Left = append(p.Left, Left{u, reason, inCard, why})
 			}
 		}
 		out = append(out, p)
@@ -118,6 +135,13 @@ func cardReason(allowed bool) string {
 		return "the image is in an HTML or Markdown card, and its alt text cannot be told apart safely from the text around it; change it in the editor"
 	}
 	return "the image is in an HTML or Markdown card, where its alt text is part of your own text"
+}
+
+func cardWhy(allowed bool) Why {
+	if allowed {
+		return ""
+	}
+	return InCards
 }
 
 // take adds an edit that can be written and taken back, or says why not.
@@ -205,7 +229,7 @@ func PlanUndo(ctx context.Context, r Reader, rec Record, all []Record) (PostPlan
 			reason = p.take(r, back)
 		}
 		if reason != "" {
-			p.Left = append(p.Left, Left{library.ImageUse{URL: back.Image, Role: back.Role, Alt: back.Old}, reason, false})
+			p.Left = append(p.Left, Left{library.ImageUse{URL: back.Image, Role: back.Role, Alt: back.Old}, reason, false, ""})
 		}
 	}
 	return p, nil

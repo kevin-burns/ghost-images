@@ -1,0 +1,9 @@
+{{define "main"}}{{with .Data}}<h1>History</h1>
+{{if not .Total}}<p class="lede">Nothing has been written to your site.</p>{{else}}
+<p class="lede">Every write to your site, the latest first. Altsheet keeps a copy of each post from just before the write.</p>
+<table class="history"><thead><tr><th scope="col">Write</th><th scope="col">When</th><th scope="col">Post or page</th><th scope="col">Alt texts</th><th scope="col">Outcome</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+{{range .Items}}<tr><td data-label="Write">{{.ID}}</td><td>{{when .At}}</td><td>{{template "post" .Document}}</td><td data-label="Alt texts:">{{.Places}}</td>
+<td>{{if .Now}}Being written now.{{else if eq .State "done"}}Written.{{else if eq .State "failed"}}<span class="missing">Failed.</span> Nothing was written.{{else}}<span class="missing">Not known.</span> Your site did not confirm it.{{end}}
+{{- with .Undoes}} Undoes write {{.}}.{{end}}{{if .By}} {{if .Partly}}Partly undone{{else}}Undone{{end}} by write {{.By}}.{{end}}</td>
+<td>{{if .Undoable}}<a class="btn" href="{{at (undoing .ID)}}">Undo<span class="visually-hidden"> write {{.ID}}</span>…</a> {{end}}<a class="btn" href="{{at (copied .ID)}}">Show copy<span class="visually-hidden"> of the post from before write {{.ID}}</span></a></td></tr>{{end}}
+</tbody></table>{{template "pager" .}}{{end}}{{end}}{{end}}

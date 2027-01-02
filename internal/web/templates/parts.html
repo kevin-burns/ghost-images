@@ -37,3 +37,10 @@
 <ul>{{range .Uses}}<li>{{template "post" .Document}}, {{role .Use.Role}}</li>{{end}}</ul></li>{{end}}</ul>{{end}}
 
 {{define "image-groups"}}<ul class="list">{{range .}}<li><ul class="group">{{range .}}<li>{{template "thumbed" .}}<p class="hint">{{count .Uses "use"}}</p></li>{{end}}</ul></li>{{end}}</ul>{{end}}
+
+{{define "shot"}}<a class="shot" href="{{at "/image"}}?i={{.Image}}">{{template "picture" .Picture}}</a>{{end}}
+
+{{define "change"}}<li>{{template "shot" .}}<div class="texts">
+<p class="old"><span class="visually-hidden">Now: </span>{{if .Old}}<del>{{.Old}}</del>{{else}}<span class="missing">No alt text</span>{{end}}</p>
+<p class="new"><span class="visually-hidden">New: </span>{{if .New}}<ins>{{.New}}</ins>{{else}}<span class="missing">No alt text</span>, as before{{end}}</p>
+<p class="hint"><span class="address">{{.Picture.Name}}</span>, {{role .Role}}{{with .Note}} ({{.}}){{end}}{{with .Edit}}. <a href="{{at .}}">Change the text</a>{{end}}</p></div></li>{{end}}

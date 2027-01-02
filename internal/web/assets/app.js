@@ -225,7 +225,7 @@ function work() {
       if (now.total && bar) {
         bar.max = now.total;
         bar.value = now.done;
-        bar.setAttribute("aria-label", "Places done");
+        bar.setAttribute("aria-label", bar.dataset.label || "Places done");
         panel.querySelector("[data-reading]")?.remove();
       }
       put(panel, "[data-line]", now.line);

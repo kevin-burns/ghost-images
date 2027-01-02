@@ -20,7 +20,7 @@ from the content that it reads through Ghost's own APIs. It is meant for Ghost(P
 self-hosted sites.
 
 **Status: early, before version 1.0.** [CHANGELOG.md](CHANGELOG.md) lists what each release brings.
-Only `apply` and `undo` can change your site, and only if you
+Only `apply`, `undo` and the web app can change your site, and only if you
 [allow it](#changing-your-site). This list shows the features that exist today.
 
 - [x] Find the images in a post, from its HTML or from the editor's own format (Lexical)
@@ -37,6 +37,7 @@ Only `apply` and `undo` can change your site, and only if you
 - [x] Audits: broken and external images
 - [x] Write accepted alt texts to your site, and undo a write
 - [x] Local web app: library, audits and review of alt texts
+- [x] Write accepted alt texts from the web app, and undo a write there
 - [ ] Replace an image
 
 ## Install
@@ -122,7 +123,7 @@ From 186 posts and pages, read 2027-01-01 16:39.
 | `apply` | writes the accepted alt texts to your site |
 | `undo <n>` | puts the old alt texts of one write back |
 | `history` | lists the writes. `history copy <n>` prints a post as it was before a write |
-| `serve` | starts [the web app](#the-web-app) and prints the address to open. `--port <n>` sets the port |
+| `serve` | starts [the web app](#the-web-app) and prints the address to open. `--port <n>` sets the port. `--write` [allows writing](#write-from-the-web-app) |
 
 For scripts, add `--json` to any command except `serve`. `history copy` always prints JSON.
 
@@ -201,7 +202,7 @@ Altsheet reads its settings from the environment.
 |---|---|
 | `ALTSHEET_URL` | the address of your site |
 | `ALTSHEET_KEY` | a Content API key, an Admin API key or a staff access token. `refresh`, `suggest`, `plan`, `apply` and `undo` need it, and `serve` needs it to read your site. `plan`, `apply` and `undo` cannot use a Content API key |
-| `ALTSHEET_WRITE` | must be `1` for `apply` and `undo` to change your site |
+| `ALTSHEET_WRITE` | must be `1` for `apply` and `undo` to change your site. The web app does not use it: see [Write from the web app](#write-from-the-web-app) |
 | `ALTSHEET_OLLAMA_URL` | the address of Ollama. The default is `http://127.0.0.1:11434` |
 | `MISTRAL_API_KEY` | the key for Mistral models |
 | `OPENAI_API_KEY` | the key for OpenAI models |
@@ -468,8 +469,8 @@ key, `refresh` reads everything again, because the two keys see different things
 
 ## Changing your site
 
-`apply` writes the alt texts that you accepted. It changes alt text and nothing else. Except `undo`, no other
-command writes to your site.
+`apply` writes the alt texts that you accepted. It changes alt text and nothing else. Except `undo` and
+the [web app](#write-from-the-web-app), nothing else in Altsheet writes to your site.
 
 ```sh
 altsheet plan                      # show what would change
@@ -570,8 +571,8 @@ altsheet serve
 
 Use `--port <n>` for a fixed port.
 
-The app uses the same settings and the same local index as the commands. It cannot change your site. `plan`,
-`apply` and `undo` stay in the terminal.
+The app uses the same settings and the same local index as the commands. It cannot change your site, unless
+you [allow it](#write-from-the-web-app).
 
 The app is light or dark, as you set your computer. The switch at the top right changes this. The app
 remembers your choice for the site.
@@ -582,6 +583,8 @@ remembers your choice for the site.
 | One image | the picture, its address and original, where it is used, its suggestions, and the decorative mark |
 | Audits | the five audits. Broken images and duplicates start when you press their Check button, because they ask other servers |
 | Review alt text | one suggestion at a time next to its picture, and a list of all suggestions. You can accept (A), edit (E), reject (R), skip (S) or go back (B). You can turn the keys off |
+| Changes | what the accepted texts would change, each with its picture, and what is left out and why |
+| History | every write to your site, its result, and the copy of the post from before |
 | Get suggestions | choose a model, see the number of places and who receives the images, then start |
 
 The app does a refresh, a check or a run of suggestions in the background, one at a time. The work continues
@@ -594,6 +597,37 @@ until the program ends.
 
 The "Unused" filter shows the same images as `images --unused`. See [Limits](#limits) for what
 Altsheet does not read.
+
+### Write from the web app
+
+```sh
+altsheet serve --write
+```
+
+This needs an Admin API key or a staff access token. A band at the top of each page says that writing is
+allowed. The permission ends when you stop the app. Without `--write`, the app shows the changes but has no
+button that writes, and you cannot allow writing in the browser.
+
+1. Accept alt texts on the Review page.
+2. Open **Changes**. The app reads the posts from your site and shows the old and the new text of each image.
+3. Press **Write**. The next page shows how many alt texts go to how many posts.
+4. Press **Write** again to start.
+
+The app leaves out the same alt texts as `plan`. Two buttons on the page include more for the next run:
+
+- **Replace weak alt texts too** is the same as `--replace`.
+- **Change alt texts in cards too** is the same as `--cards`.
+
+If the plan is different when you confirm it, the app writes nothing and shows the new plan. During a run it does
+the same steps as [`apply`](#what-happens-during-a-write).
+
+**To stop a run:** press **Stop**. The app finishes the current post, then it stops. If you press Ctrl-C in the
+terminal during a run, the program also finishes the current post before it ends. This can take some minutes if your
+site does not answer.
+
+**To undo a write:** open **History** and press **Undo**. The app shows what goes back before it writes.
+
+### Where the pictures come from
 
 Your browser loads the pictures from the servers that hold them. So those servers see requests from your
 computer. For an upload, the library asks for Ghost's copy with a width of 600 pixels.

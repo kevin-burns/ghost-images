@@ -1,0 +1,8 @@
+{{define "main"}}{{with .Data}}<div class="narrow"><h1>Write {{count .Texts "alt text"}} to {{.Places}}?</h1>
+<p class="lede">They go to {{$.Site}}. {{if not .Published}}{{if eq .Documents 1}}It is{{else}}They are all{{end}} not published, so nobody sees the new texts yet.{{else}}{{.Published}} of the {{.Documents}} {{if eq .Published 1}}is{{else}}are{{end}} published, so visitors get the new texts at once.{{end}}</p>
+<div class="panel"><ul class="plain">{{range .Posts}}<li>{{template "post" .Document}}: {{count .Texts "alt text"}}</li>{{end}}</ul></div>
+<ol class="steps"><li>Altsheet reads each post again. It leaves out a post that has changed by then.</li><li>It keeps a copy of the post on this computer.</li><li>It writes the alt texts and checks the answer. If a write fails, the run stops.</li></ol>
+<p class="note"><strong>Do not edit these posts in Ghost during the run.</strong> Altsheet could miss a change that you make at the same moment.</p>
+{{with $.Work}}{{template "later" .}}{{end}}
+<div class="actions">{{if not $.Work}}<form method="post" action="{{at "/changes/write"}}"><input type="hidden" name="plan" value="{{.Plan}}"><button class="btn live">Write {{count .Texts "alt text"}}</button></form>{{end}}
+<a class="btn" href="{{at "/changes"}}">Back to the changes</a></div></div>{{end}}{{end}}

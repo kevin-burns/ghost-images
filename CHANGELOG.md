@@ -2,6 +2,14 @@
 
 What changed for people who use Altsheet. The notes of each release are its section here.
 
+## [0.3.0]
+
+- **Writes accepted alt texts from the web app.** Start it with `altsheet serve --write`. The new Changes page
+  shows each picture with its old and new text, and what is left out and why. It asks before a run, and writes
+  nothing if the plan has changed by then. You can stop a run between two posts.
+- The new History page lists every write, with the copy of the post from before. With `--write`, you can undo a
+  write there.
+
 ## [0.2.0]
 
 - **ghost-images is now Altsheet.** The command is `altsheet` and the settings begin with `ALTSHEET_`. The
