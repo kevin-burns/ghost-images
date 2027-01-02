@@ -23,7 +23,9 @@ type Provider struct {
 	// without one some models think for thousands of tokens. No value is taken by every model, so
 	// the last is empty and leaves the setting out.
 	efforts []string
-	ask     func(ctx context.Context, a api, r request) (string, error)
+	// maxImage is the largest image in bytes, or 0 if the limit for every image is low enough.
+	maxImage int
+	ask      func(ctx context.Context, a api, r request) (string, error)
 }
 
 // request is one question, before it has the form of a provider.
@@ -55,7 +57,9 @@ var Keyed = map[string]Provider{
 	"anthropic": {
 		name: "anthropic", company: "Anthropic", address: "https://api.anthropic.com", KeyVariable: "ANTHROPIC_API_KEY",
 		prepare: func(a *api) { a.header = map[string]string{"anthropic-version": "2026-10-21"} },
-		efforts: []string{"low", ""}, ask: askAnthropic,
+		// 10 MB in base64, which makes a file a third larger.
+		maxImage: 7_500_000,
+		efforts:  []string{"low", ""}, ask: askAnthropic,
 	},
 }
 
@@ -74,13 +78,20 @@ func (p Provider) connect(address, key, name string) (*Model, error) {
 	}
 	efforts := p.efforts
 	ask := func(ctx context.Context, question string, image suggest.Image) (text string, err error) {
+		if p.maxImage > 0 && len(image.Data) > p.maxImage {
+			return "", fmt.Errorf("%s takes images up to %.1f MB", p.company, float64(p.maxImage)/1e6)
+		}
+		refused := ""
 		for _, effort := range efforts {
 			text, err = p.ask(ctx, a, request{name, effort, question, image})
-			if s, ok := errors.AsType[statusError](err); ok && s.code == http.StatusBadRequest {
-				continue // perhaps because of the setting; the last try is without it
+			if s, ok := errors.AsType[statusError](err); ok && s.code == http.StatusBadRequest && s.message != refused {
+				// Perhaps because of the setting. The last try is without it. The same answer twice
+				// has another cause, such as a wrong key.
+				refused = s.message
+				continue
 			}
-			if err == nil {
-				efforts = []string{effort}
+			if err == nil || errors.Is(err, errCutOff) || errors.Is(err, errDeclined) {
+				efforts = []string{effort} // the model took the setting
 			}
 			break
 		}
@@ -93,6 +104,15 @@ func (p Provider) connect(address, key, name string) (*Model, error) {
 }
 
 var errDeclined = errors.New("the model declined to describe the image")
+
+// failed is for an answer that says that the work failed, although the request was accepted.
+func (a api) failed(reason json.RawMessage) error {
+	body, err := json.Marshal(object{"error": reason})
+	if err != nil {
+		body = nil
+	}
+	return fmt.Errorf("%s did not finish the answer: %s", a.name, a.reason(body))
+}
 
 // object is a JSON object in a request.
 type object map[string]any
@@ -136,8 +156,11 @@ func askMistral(ctx context.Context, a api, r request) (string, error) {
 		return "", err
 	}
 	choice := answer.Choices[0]
-	if choice.FinishReason == "length" {
+	switch choice.FinishReason {
+	case "length", "model_length":
 		return "", errCutOff
+	case "error":
+		return "", a.failed(nil)
 	}
 	// The content is a text, or a list of parts when the model also sends its reasoning.
 	var text string
@@ -159,6 +182,8 @@ func askOpenAI(ctx context.Context, a api, r request) (string, error) {
 		body["reasoning"] = object{"effort": r.effort}
 	}
 	var answer struct {
+		Status     string          `json:"status"`
+		Error      json.RawMessage `json:"error"`
 		Incomplete struct {
 			Reason string `json:"reason"`
 		} `json:"incomplete_details"`
@@ -170,11 +195,13 @@ func askOpenAI(ctx context.Context, a api, r request) (string, error) {
 	if err := a.call(ctx, answerTimeout, "/v1/responses", body, &answer); err != nil {
 		return "", err
 	}
-	switch answer.Incomplete.Reason {
-	case "max_output_tokens":
-		return "", errCutOff
-	case "content_filter":
+	switch {
+	case answer.Incomplete.Reason == "content_filter":
 		return "", errDeclined
+	case answer.Status == "incomplete":
+		return "", errCutOff
+	case answer.Status != "completed":
+		return "", a.failed(answer.Error)
 	}
 	var parts []part
 	for _, o := range answer.Output {
@@ -201,7 +228,8 @@ func askGemini(ctx context.Context, a api, r request) (string, error) {
 		{"type": "image", "mime_type": r.image.Type, "data": r.data()},
 	}}
 	var answer struct {
-		Status string `json:"status"`
+		Status string          `json:"status"`
+		Error  json.RawMessage `json:"error"`
 		Steps  []struct {
 			Type    string `json:"type"`
 			Content []part `json:"content"`
@@ -211,10 +239,19 @@ func askGemini(ctx context.Context, a api, r request) (string, error) {
 		return "", err
 	}
 	switch answer.Status {
-	case "incomplete":
+	case "completed":
+	case "incomplete", "requires_continuation":
 		return "", errCutOff
-	case "failed", "cancelled":
-		return "", errDeclined
+	default:
+		var e struct {
+			Code string `json:"code"`
+		}
+		_ = json.Unmarshal(answer.Error, &e)
+		switch e.Code {
+		case "safety", "prohibited_content", "spii", "recitation", "blocklist", "content_blocked":
+			return "", errDeclined
+		}
+		return "", a.failed(answer.Error)
 	}
 	var parts []part
 	for _, s := range answer.Steps {

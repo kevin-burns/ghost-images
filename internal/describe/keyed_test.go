@@ -2,12 +2,15 @@ package describe
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kevin-burns/ghost-images/internal/suggest"
 )
 
 // The requests and answers follow the providers' documentation of 2 January 2027.
@@ -18,6 +21,8 @@ func TestKeyedProviders(t *testing.T) {
 		efforts                         []any
 		good, parts, cut, refused, none string
 		sends                           []string
+		// more are answers that were accepted but are no alt text, with the error they give.
+		more map[string]string
 	}{
 		{
 			provider: "openai", where: "OpenAI", path: "/v1/responses", setting: "reasoning.effort", efforts: []any{"none", "low", nil},
@@ -27,6 +32,12 @@ func TestKeyedProviders(t *testing.T) {
 			refused: `{"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"no"}]}]}`,
 			none:    `{"status":"completed","output":[]}`,
 			sends:   []string{`"store":false`, `"image_url":"data:image/png;base64,` + encoded + `"`, `"max_output_tokens":2000`},
+			more: map[string]string{
+				`{"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output":[]}`:                                  "declined",
+				`{"status":"incomplete","output":[{"type":"message","content":[{"type":"output_text","text":"ALT: Bo"}]}]}`:             "did not finish",
+				`{"status":"failed","error":{"message":"server fault not-a-real-key"},"output":[]}`:                                     "server fault [key]",
+				`{"status":"cancelled","error":null,"output":[{"type":"message","content":[{"type":"output_text","text":"ALT: Bo"}]}]}`: "no reason given",
+			},
 		},
 		{
 			provider: "gemini", where: "Google", path: "/v1/interactions", setting: "generation_config.thinking_level", efforts: []any{"minimal", "low", nil},
@@ -36,6 +47,11 @@ func TestKeyedProviders(t *testing.T) {
 			refused: `{"status":"failed","error":{"code":"safety","message":"declined"}}`,
 			none:    `{"status":"completed","steps":[]}`,
 			sends:   []string{`"store":false`, `"data":"` + encoded + `"`, `"mime_type":"image/png"`, `"max_output_tokens":2000`},
+			more: map[string]string{
+				`{"status":"requires_continuation","steps":[{"type":"model_output","content":[{"type":"text","text":"ALT: Bo"}]}]}`: "did not finish",
+				`{"status":"failed","error":{"code":"internal","message":"server fault not-a-real-key"}}`:                           "server fault [key]",
+				`{"status":"in_progress","steps":[{"type":"model_output","content":[{"type":"text","text":"ALT: Bo"}]}]}`:           "no reason given",
+			},
 		},
 		{
 			provider: "anthropic", where: "Anthropic", path: "/v1/messages", setting: "output_config.effort", efforts: []any{"low", nil},
@@ -86,7 +102,7 @@ func TestKeyedProviders(t *testing.T) {
 				}
 				if takes != nil && !slices.Contains(takes, in[field]) {
 					w.WriteHeader(http.StatusBadRequest)
-					_, _ = io.WriteString(w, `{"error":{"message":"setting not supported"}}`)
+					_, _ = io.WriteString(w, fmt.Sprintf(`{"error":{"message":"setting %v not supported"}}`, in[field]))
 					return
 				}
 				w.WriteHeader(status)
@@ -126,7 +142,31 @@ func TestKeyedProviders(t *testing.T) {
 				}
 			}
 
+			// A setting counts as taken when the answer is cut off, but not when the server fails.
+			last := tt.efforts[len(tt.efforts)-1]
+			takes, tried, answer = []any{last}, nil, tt.cut
+			m = model()
+			for range 2 {
+				_, _ = m.Ask(t.Context(), "What?", picture)
+			}
+			if len(tried) != len(tt.efforts)+1 {
+				t.Errorf("after a cut answer: tried %v", tried)
+			}
+			takes, tried, status = nil, nil, http.StatusInternalServerError
+			m = model()
+			_, _ = m.Ask(t.Context(), "What?", picture)
+			status, answer, takes = http.StatusOK, tt.good, []any{last}
+			if got, err := m.Ask(t.Context(), "What?", picture); err != nil || got != "ALT: Boats" {
+				t.Errorf("after a server error: got %q, %v", got, err)
+			}
+
 			takes = nil
+			for a, want := range tt.more {
+				answer = a
+				if got, err := model().Ask(t.Context(), "What?", picture); err == nil || got != "" || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), key) {
+					t.Errorf("%s: got %q, %v", a, got, err)
+				}
+			}
 			for _, f := range []struct {
 				status       int
 				answer, want string
@@ -141,15 +181,31 @@ func TestKeyedProviders(t *testing.T) {
 				{404, `{"error":{"type":"x","message":"no model m for ` + key + `"}}`, "404: no model m for [key]"},
 				{429, `{"error":{"code":"slow_down","message":"too many"}}`, "429: too many"},
 			} {
-				status, answer = f.status, f.answer
+				status, answer, tried = f.status, f.answer, nil
 				_, err := model().Ask(t.Context(), "What?", picture)
 				if err == nil || !strings.Contains(err.Error(), f.want) || strings.Contains(err.Error(), "not-a-re") {
 					t.Errorf("%d %s: got %v", f.status, f.answer, err)
+				}
+				// Only a refused setting is worth a second request, and the same refusal twice is not
+				// about the setting.
+				want := 1
+				if f.status == http.StatusBadRequest {
+					want = 2
+				}
+				if len(tried) != want {
+					t.Errorf("%d: %d requests, want %d", f.status, len(tried), want)
 				}
 			}
 			for _, empty := range []string{"", " \n"} {
 				if _, err := p.Model(empty, "m"); err == nil || !strings.Contains(err.Error(), "set "+p.KeyVariable) {
 					t.Errorf("no key: %v", err)
+				}
+			}
+			if p.maxImage > 0 {
+				tried = nil
+				big := suggest.Image{Type: "image/png", Data: make([]byte, p.maxImage+1)}
+				if _, err := model().Ask(t.Context(), "What?", big); err == nil || !strings.Contains(err.Error(), "up to 7.5 MB") || len(tried) != 0 {
+					t.Errorf("a large image: %v, %d requests", err, len(tried))
 				}
 			}
 			if !strings.HasPrefix(p.address, "https://") {

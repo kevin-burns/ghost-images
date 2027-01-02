@@ -256,8 +256,8 @@ so you can leave out `--model` in later runs.
 | `anthropic` | `ANTHROPIC_API_KEY` |
 
 The model must accept images. A small, cheap model is enough, because an alt text needs no complex reasoning.
-`suggest` asks each model for little or no reasoning. If a model refuses that setting, it uses the default
-of the model.
+`suggest` asks each model for the least reasoning that it offers. If a model of a provider with a key refuses
+that setting, `suggest` tries the next one, and last the default of the model.
 
 Each provider sets its own prices. Use `--limit` for a first test.
 
